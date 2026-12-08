@@ -1259,26 +1259,25 @@ function createCalculatorResponse(toolResult) {
 
 function extractWebSources(data) {
   const sources = [];
-  const message = data?.choices?.[0]?.message || {};
+  const seenObjects = new WeakSet();
 
   function visit(value) {
-    if (!value) return;
+    if (!value || typeof value !== "object") return;
+
+    if (seenObjects.has(value)) return;
+    seenObjects.add(value);
 
     if (Array.isArray(value)) {
       value.forEach(visit);
       return;
     }
 
-    if (typeof value !== "object") return;
+    const urlCandidates = [value.url, value.uri, value.href, value.link];
+    const url = urlCandidates.find(function(candidate) {
+      return typeof candidate === "string" && /^https?:\/\//i.test(candidate);
+    });
 
-    const url =
-      typeof value.url === "string"
-        ? value.url
-        : typeof value.uri === "string"
-          ? value.uri
-          : "";
-
-    if (/^https?:\/\//i.test(url)) {
+    if (url) {
       sources.push({
         title:
           typeof value.title === "string" && value.title.trim()
@@ -1286,29 +1285,22 @@ function extractWebSources(data) {
             : typeof value.name === "string" && value.name.trim()
               ? value.name.trim()
               : url,
-        url
+        url: url.trim()
       });
     }
 
-    // Groq pode retornar resultados em browser_results, search_results
-    // e também anotações de citação no objeto da mensagem.
-    Object.keys(value).forEach(function(key) {
-      if (
-        key === "search_results" ||
-        key === "browser_results" ||
-        key === "results" ||
-        key === "executed_tools" ||
-        key === "annotations" ||
-        key === "url_citation" ||
-        key === "citations"
-      ) {
-        visit(value[key]);
-      }
-    });
+    // Percorre toda a estrutura retornada pela Groq. Os resultados podem
+    // aparecer em message.executed_tools, choice.delta.executed_tools
+    // ou dentro de search_results/browser_results.
+    Object.values(value).forEach(visit);
   }
 
-  visit(message.executed_tools);
-  visit(message.annotations);
+  const choice = data?.choices?.[0] || {};
+  visit(choice);
+  visit(choice.message);
+  visit(choice.delta);
+  visit(data?.executed_tools);
+  visit(data?.annotations);
 
   return sources
     .filter(function(source, index, array) {
@@ -1346,7 +1338,7 @@ async function createWebSearchResponse(
     role: "system",
     content: SYSTEM_PROMPT
   });
-  
+
   input.push({
     role: "system",
     content: getConversationBehavior(messages)
@@ -1355,7 +1347,7 @@ async function createWebSearchResponse(
   input.push({
     role: "system",
     content:
-      "Você está respondendo com pesquisa na web obrigatória. Use somente fatos encontrados nos resultados desta pesquisa. Não invente números, datas, nomes de sites ou URLs. Compare fontes independentes quando possível. Diferencie claramente dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Nunca fabrique um link para parecer que citou uma fonte."
+      "Você está respondendo com pesquisa na web obrigatória. Pesquise a solicitação do usuário usando o navegador, não responda apenas com conhecimento prévio. Use somente fatos encontrados nos resultados desta pesquisa. Não invente números, datas, nomes de sites ou URLs. Compare fontes independentes quando possível. Diferencie dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Nunca fabrique um link."
   });
 
   const contextualMemories = selectContextualMemories(memories, messages);
@@ -1373,78 +1365,85 @@ async function createWebSearchResponse(
 
   for (const message of messages) {
     input.push({
-      role:
-        message.role === "assistant"
-          ? "assistant"
-          : "user",
+      role: message.role === "assistant" ? "assistant" : "user",
       content: message.content
     });
   }
 
-  const response = await fetch(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + apiKey
-      },
-      body: JSON.stringify({
-        model:
-          mode === "maximum" || mode === "high"
-            ? FALLBACK_MODEL
-            : PRIMARY_MODEL,
-        messages: input,
-        max_completion_tokens:
-          mode === "maximum"
-            ? 1200
-            : mode === "high"
-              ? 1200
-              : 1024,
-        temperature: 0.2,
-        citation_options: "enabled",
-        stream: false,
-        tool_choice: "required",
-        tools: [
-          {
-            type: "browser_search"
-          }
-        ]
-      })
+  const preferredModel =
+    mode === "maximum" || mode === "high"
+      ? FALLBACK_MODEL
+      : PRIMARY_MODEL;
+  const modelsToTry = [
+    preferredModel,
+    preferredModel === PRIMARY_MODEL ? FALLBACK_MODEL : PRIMARY_MODEL
+  ];
+
+  let lastError = null;
+
+  for (const model of modelsToTry) {
+    try {
+      const response = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + apiKey
+          },
+          body: JSON.stringify({
+            model,
+            messages: input,
+            max_completion_tokens: 2048,
+            temperature: 0.2,
+            reasoning_effort: "low",
+            citation_options: "enabled",
+            stream: false,
+            tool_choice: "required",
+            tools: [{ type: "browser_search" }]
+          })
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(
+          "Pesquisa web HTTP " + response.status + ": " + errorText
+        );
+      }
+
+      const data = await response.json();
+      const answer =
+        data?.choices?.[0]?.message?.content?.trim() || "";
+
+      if (!answer) {
+        throw new Error("A pesquisa web não retornou texto.");
+      }
+
+      const sources = extractWebSources(data);
+
+      // Só considera a pesquisa concluída quando a resposta traz URLs
+      // provenientes dos resultados reais da ferramenta.
+      if (sources.length) {
+        return {
+          text: removeUnverifiedWebLinks(answer, sources),
+          sources
+        };
+      }
+
+      lastError = new Error(
+        "O mecanismo de pesquisa não retornou fontes verificáveis."
+      );
+    } catch (error) {
+      lastError = error;
     }
-  );
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(
-      "Pesquisa web HTTP " +
-      response.status +
-      ": " +
-      errorText
-    );
   }
-
-  const data = await response.json();
-  const text =
-    data?.choices?.[0]?.message?.content?.trim() || "";
-
-  if (!text) {
-    throw new Error(
-      "A pesquisa web não retornou texto."
-    );
-  }
-
-  const sources = extractWebSources(data);
-  const safeText = removeUnverifiedWebLinks(text, sources);
-
-  const finalText = sources.length
-    ? safeText
-    : safeText +
-      "\n\nNão consegui recuperar links de fontes verificáveis nesta pesquisa. Por isso, não vou apresentar referências que não consegui confirmar.";
 
   return {
-    text: finalText,
-    sources
+    text:
+      "Tentei pesquisar, inclusive usando o modelo de reserva, mas o mecanismo de busca não retornou fontes verificáveis. Não vou inventar uma resposta nem apresentar links que não consegui confirmar.",
+    sources: [],
+    warning: lastError?.message || "Pesquisa sem fontes verificáveis."
   };
 }
 
