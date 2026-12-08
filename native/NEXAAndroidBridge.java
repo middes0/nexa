@@ -3,7 +3,6 @@ package com.nexa.assistant;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
-import android.net.Uri;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
@@ -52,7 +51,6 @@ public final class NEXAAndroidBridge {
             case "google play":
                 intent = packageIntent("com.android.vending");
                 break;
-            case "camera":
             case "camera":
             case "cam":
                 intent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
