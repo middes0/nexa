@@ -1,0 +1,20 @@
+name: Validate NEXA backend
+
+on:
+  pull_request:
+    paths:
+      - "functions/api/chat.js"
+      - ".github/workflows/agent-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check backend JavaScript syntax
+        run: node --check functions/api/chat.js
