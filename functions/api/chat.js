@@ -1443,7 +1443,38 @@ export async function onRequestPost(context) {
   const env = context.env;
 
   try {
-    const body = await request.json();
+    // Limita o tamanho do corpo antes de interpretar JSON. O limite comporta
+    // imagens já comprimidas em base64, mas evita payloads arbitrariamente grandes.
+    const MAX_REQUEST_BYTES = 18 * 1024 * 1024;
+    const declaredLength = Number(request.headers.get("content-length") || 0);
+
+    if (declaredLength > MAX_REQUEST_BYTES) {
+      return jsonResponse(
+        { error: "A solicitação ficou grande demais. Reduza o tamanho da imagem ou do conteúdo." },
+        413
+      );
+    }
+
+    const rawBody = await request.text();
+    const actualLength = new TextEncoder().encode(rawBody).byteLength;
+
+    if (actualLength > MAX_REQUEST_BYTES) {
+      return jsonResponse(
+        { error: "A solicitação ficou grande demais. Reduza o tamanho da imagem ou do conteúdo." },
+        413
+      );
+    }
+
+    let body;
+    try {
+      body = JSON.parse(rawBody || "{}");
+    } catch (parseError) {
+      return jsonResponse({ error: "O corpo da solicitação não contém um JSON válido." }, 400);
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonResponse({ error: "Formato de solicitação inválido." }, 400);
+    }
 
     const apiAction =
       typeof body?.action === "string"
