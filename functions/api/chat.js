@@ -1419,20 +1419,18 @@ async function createWebSearchResponse(
       const sources = extractWebSources(data);
       const hasBrowserCitations = /〖\d+†L\d+(?:-L?\d+)?〗/.test(answer);
 
-      // Groq pode inserir citações numeradas no texto sem expor as URLs
-      // como objetos separados. Nesse caso, preservamos as citações nativas.
-      if (sources.length || hasBrowserCitations) {
-        return {
-          text: sources.length
-            ? removeUnverifiedWebLinks(answer, sources)
-            : answer,
-          sources
-        };
-      }
-
-      lastError = new Error(
-        "A resposta do Browser Search não trouxe URLs nem citações verificáveis."
-      );
+      // tool_choice="required" força o uso do browser_search.
+      // A Groq pode devolver uma resposta pesquisada sem expor URLs ou
+      // marcadores de citação em campos estruturados; não descartamos texto útil.
+      return {
+        text: sources.length
+          ? removeUnverifiedWebLinks(answer, sources)
+          : answer,
+        sources,
+        warning: sources.length || hasBrowserCitations
+          ? null
+          : "A pesquisa retornou texto, mas a Groq não expôs links verificáveis nesta resposta."
+      };
     } catch (error) {
       lastError = error;
     }
