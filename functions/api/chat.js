@@ -1337,7 +1337,16 @@ async function createWebSearchResponse(
       role: "system",
       content: SYSTEM_PROMPT + "\n\n" +
         getConversationBehavior(messages) + "\n\n" +
-        "Você deve pesquisar na web usando browser_search antes de responder. Use apenas informações obtidas nos resultados desta pesquisa para fatos atuais. Preserve as referências/citações fornecidas pelo navegador no texto final. Compare fontes independentes quando possível. Não invente números, datas, nomes de sites ou URLs. Se os resultados forem insuficientes, diga isso claramente."
+        "Você deve pesquisar na web usando browser_search antes de responder. Use apenas informações obtidas nos resultados desta pesquisa para fatos atuais. Preserve as referências/citações fornecidas pelo navegador no texto final. Compare fontes independentes quando possível. Não invente números, datas, nomes de sites ou URLs. Se os resultados forem insuficientes, diga isso claramente.\n\n" +
+        "PROTOCOLO DE CONFIABILIDADE PARA DADOS ATUAIS:\n" +
+        "1. Para cotações, preços, indicadores e outros números que mudam durante o dia, informe a data, o horário e o fuso de cada valor sempre que a fonte os disponibilizar. Nunca apresente um valor antigo como atual.\n" +
+        "2. Compare somente valores do mesmo tipo de indicador e de datas/horários compatíveis. Diferencie claramente cotação comercial/mercado à vista, compra, venda, média e taxa oficial de referência (como PTAX); não trate esses indicadores como equivalentes.\n" +
+        "3. Confira a data do dado dentro da página, não apenas a data de publicação, o título, o snippet ou a data de acesso. Se a página mostrar dado de outro dia, identifique-o como histórico.\n" +
+        "4. Dê preferência à fonte primária responsável pelo dado (por exemplo, Banco Central para PTAX) e use fontes independentes para confirmar o mesmo indicador. Não use agregadores como confirmação de um dado oficial se eles não mostrarem a mesma data e metodologia.\n" +
+        "5. Se fontes divergirem, não faça média nem escolha silenciosamente um número. Mostre os valores com suas respectivas fontes, datas, horários e tipos de cotação, e explique que não são diretamente comparáveis quando for o caso.\n" +
+        "6. Não atribua a uma fonte um número que aparece em outra. Associe cada valor explicitamente à página que realmente o informa.\n" +
+        "7. Se não conseguir confirmar a data/hora ou a origem de um número, não o apresente como cotação atual. Diga que a informação não pôde ser verificada.\n" +
+        "8. Termine pesquisas factuais com fontes clicáveis/citações que sustentem os números e afirmações principais. Nunca invente referências."
     }
   ];
 
