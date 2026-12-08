@@ -3460,3 +3460,56 @@ body.nexa-reduced-motion *::after {
     min-width: 88px;
   }
 }
+
+
+.memory-item {
+  flex-wrap: wrap;
+}
+.memory-item-body {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.memory-category {
+  flex: 0 0 auto;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.memory-item-body p {
+  flex: 1 1 100%;
+  padding-left: 25px;
+}
+.memory-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.memory-edit,
+.memory-delete {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #9aa8c2;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.memory-edit:hover,
+.memory-delete:hover {
+  color: #fff;
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.2);
+}
+.memory-edit:disabled,
+.memory-delete:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
