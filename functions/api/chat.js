@@ -418,7 +418,8 @@ async function extractMemory(env, userId, userMessage, assistantMessage) {
     "1. Salve preferências, projetos atuais, objetivos, nome, apelidos, ferramentas " +
     "que usa e outras informações estáveis sobre o próprio usuário.\n" +
     "2. Não salve perguntas, informações temporárias, resultados de buscas, contas, " +
-    "senhas, chaves, tokens, dados financeiros ou informações sobre terceiros.\n" +
+    "senhas, chaves, tokens, dados financeiros, dados sensíveis de saúde, religião, política, sexualidade, biometria, localização precisa ou informações sobre terceiros.\n" +
+    "2a. Esses temas podem ser discutidos normalmente; apenas não os transforme em memória automática. Só registre uma informação sensível quando o usuário pedir explicitamente, nunca por inferência.\n" +
     "3. Não transforme uma intenção passageira em preferência permanente.\n" +
     "4. Escreva uma única memória curta, específica e em terceira pessoa, começando por [Perfil], [Preferências], [Projeto], [Objetivos], [Estudos], [Rotina] ou [Habilidades].\n" +
     "5. Se não houver algo claramente útil, responda exatamente NENHUMA.\n" +
