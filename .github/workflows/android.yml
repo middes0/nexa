@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
   build:
@@ -20,6 +22,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install
+
+      - name: Validate JavaScript syntax
+        run: node --check script.js
 
       - name: Prepare web assets
         run: |
@@ -38,6 +43,7 @@ jobs:
           mkdir -p android/app/src/main/java/com/nexa/assistant
           cp native/NEXAVoiceService.java android/app/src/main/java/com/nexa/assistant/NEXAVoiceService.java
           cp native/NEXAReminderReceiver.java android/app/src/main/java/com/nexa/assistant/NEXAReminderReceiver.java
+          cp native/NEXAAndroidBridge.java android/app/src/main/java/com/nexa/assistant/NEXAAndroidBridge.java
 
           python3 - <<'PY'
           from pathlib import Path
@@ -45,6 +51,19 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
 
+          queries = """
+          <queries>
+              <package android:name="com.whatsapp" />
+              <package android:name="com.google.android.youtube" />
+              <package android:name="com.android.chrome" />
+              <package android:name="com.google.android.apps.maps" />
+              <package android:name="com.google.android.gm" />
+              <package android:name="com.google.android.calendar" />
+              <package android:name="com.android.vending" />
+          </queries>
+          """
+          if "<queries>" not in text:
+              text = text.replace("<application", queries + "\n<application", 1)
           permissions = [
               '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
@@ -117,6 +136,7 @@ jobs:
           on_create = '''\n    @Override
               protected void onCreate(android.os.Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  getBridge().getWebView().addJavascriptInterface(new NEXAAndroidBridge(this), "NEXAAndroid");
                   requestNexaVoicePermissions();
               }
 

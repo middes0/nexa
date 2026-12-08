@@ -2464,6 +2464,85 @@ document.addEventListener("keydown", function(event) {
    ENVIO
 ========================= */
 
+async function handleAndroidNativeCommand(text) {
+  const normalized = String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/^\\s*nexa[,:]?\\s*/, "")
+    .trim();
+
+  const settingsMatch = normalized.match(
+    /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\\s+(?:as?\\s+)?(?:configuracoes|ajustes)(?:\\s+(?:do|de|da)\\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
+  );
+
+  const directSettingsMatch = normalized.match(
+    /^(?:abre|abrir|abra)\\s+(?:o\\s+)?(wifi|wi-fi|bluetooth)$/
+  );
+
+  if (settingsMatch || directSettingsMatch) {
+    const section = (settingsMatch && settingsMatch[1]) || (directSettingsMatch && directSettingsMatch[1]) || "general";
+    const key = section === "wi-fi" ? "wifi" : section;
+    if (!window.NEXAAndroid?.openSettings) {
+      return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+    }
+    try {
+      const result = JSON.parse(window.NEXAAndroid.openSettings(key));
+      return { handled: true, reply: result.message || (result.success ? "Abrindo configurações." : "Não consegui abrir as configurações.") };
+    } catch (error) {
+      return { handled: true, reply: "Não consegui acessar as configurações do Android." };
+    }
+  }
+
+  const appMatch = normalized.match(
+    /^(?:abre|abrir|abra|inicia|iniciar|executa|execute)\\s+(?:(?:o|a)\\s+)?(?:(?:app|aplicativo)\\s+)?(.+)$/
+  );
+  if (!appMatch) return null;
+
+  const requested = appMatch[1]
+    .replace(/^(?:app|aplicativo)\\s+(?:do|da|de)?\\s*/, "")
+    .replace(/^(?:o|a)\\s+/, "")
+    .trim();
+
+  const aliases = {
+    "whatsapp": "whatsapp",
+    "whats app": "whatsapp",
+    "youtube": "youtube",
+    "you tube": "youtube",
+    "chrome": "chrome",
+    "google chrome": "chrome",
+    "maps": "maps",
+    "google maps": "maps",
+    "gmail": "gmail",
+    "email": "gmail",
+    "e-mail": "gmail",
+    "calendario": "calendar",
+    "agenda": "calendar",
+    "play store": "play store",
+    "google play": "play store",
+    "camera": "camera",
+    "camera do celular": "camera",
+    "telefone": "phone",
+    "telefone do celular": "phone",
+    "ligacoes": "phone",
+    "configuracoes": "settings",
+    "configuracoes do celular": "settings"
+  };
+  const app = aliases[requested];
+  if (!app) return null;
+
+  if (!window.NEXAAndroid?.openApp) {
+    return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+  }
+
+  try {
+    const result = JSON.parse(window.NEXAAndroid.openApp(app));
+    return { handled: true, reply: result.message || (result.success ? "Abrindo aplicativo." : "Não consegui abrir esse aplicativo.") };
+  } catch (error) {
+    return { handled: true, reply: "Não consegui executar esse comando no Android." };
+  }
+}
+
 function handleNaturalLocalCommand(text) {
   const normalized = String(text || "")
     .toLowerCase()
@@ -2577,6 +2656,20 @@ composer.addEventListener(
       micButton.disabled = false;
       newChatButton.disabled = false;
       modeButton.disabled = false;
+      input.focus();
+      return;
+    }
+
+    const androidCommand = await handleAndroidNativeCommand(text);
+    if (androidCommand?.handled) {
+      addMessage(androidCommand.reply, "nexa");
+      saveActiveConversation();
+      sendButton.disabled = false;
+      micButton.disabled = false;
+      newChatButton.disabled = false;
+      modeButton.disabled = false;
+      wakeCommandMode = false;
+      scheduleWakeRestart();
       input.focus();
       return;
     }
