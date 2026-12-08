@@ -1552,6 +1552,7 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
   const conversation = [{
     role: "system",
     content: SYSTEM_PROMPT +
+      "\n\n" + getConversationBehavior(messages) +
       "\n\nVOCÊ É O AGENTE CENTRAL DA NEXA.\n" +
       "Seu trabalho é entender o objetivo do usuário, planejar internamente as etapas necessárias e usar as ferramentas disponíveis quando elas ajudarem a concluir a tarefa.\n" +
       "Não diga que executou uma ação sem realmente executar uma ferramenta e conferir o resultado.\n" +
