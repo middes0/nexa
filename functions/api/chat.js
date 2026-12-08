@@ -1438,7 +1438,8 @@ async function createWebSearchResponse(
 
   return {
     text:
-      "Não consegui concluir a pesquisa: o Browser Search da Groq não retornou uma resposta com referências verificáveis. Não vou inventar dados nem links. Tente novamente em instantes.",
+      "A pesquisa falhou. Diagnóstico técnico: " +
+      String(lastError?.message || "erro desconhecido").slice(0, 500),
     sources: [],
     warning: lastError?.message || "Pesquisa sem referências verificáveis."
   };
