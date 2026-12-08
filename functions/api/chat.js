@@ -1460,7 +1460,7 @@ const AGENT_TOOLS = [
     type: "function",
     function: {
       name: "calculate",
-      description: "Calcula uma expressão matemática com precisão. Use quando uma tarefa exigir cálculos intermediários ou resultados numéricos.",
+      description: "Executa cálculos aritméticos com precisão. Use sempre que a resposta depender de contas, porcentagens, totais ou diferenças numéricas; não faça essas contas mentalmente.",
       parameters: {
         type: "object",
         properties: {
@@ -1556,7 +1556,8 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
       "\n\nVOCÊ É O AGENTE CENTRAL DA NEXA.\n" +
       "Seu trabalho é entender o objetivo do usuário, planejar internamente as etapas necessárias e usar as ferramentas disponíveis quando elas ajudarem a concluir a tarefa.\n" +
       "Não diga que executou uma ação sem realmente executar uma ferramenta e conferir o resultado.\n" +
-      "Use cálculo para números; use pesquisa para fatos externos e atuais.\n" +
+      "Sempre que a resposta depender de aritmética, use a ferramenta calculate para validar o resultado em vez de calcular mentalmente. Para intervalos entre datas, converta ano e mês em meses totais antes de calcular a diferença.\n" +
+      "Use pesquisa para fatos externos e atuais, inclusive quando o usuário não disser explicitamente para pesquisar, se a precisão depender de informações externas.\n" +
       "Você pode combinar ferramentas em uma mesma tarefa. Depois de receber os resultados, avalie se precisa de outra etapa.\n" +
       "Se uma ferramenta falhar, tente uma alternativa segura quando houver; caso contrário, explique o impedimento.\n" +
       "Não invente ferramentas, acessos ao Android, ações externas ou resultados. Não afirme que controlou aplicativos ou o celular.\n" +
