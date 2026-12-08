@@ -1326,37 +1326,87 @@ function removeUnverifiedWebLinks(text, sources) {
   });
 }
 
+function extractResponsesWebSources(data) {
+  const sources = [];
+  const seen = new Set();
+
+  function add(title, url) {
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
+    const cleanUrl = url.trim().replace(/[.,;!?]+$/, "");
+    if (!cleanUrl || seen.has(cleanUrl)) return;
+    seen.add(cleanUrl);
+    sources.push({
+      title: typeof title === "string" && title.trim() ? title.trim() : cleanUrl,
+      url: cleanUrl
+    });
+  }
+
+  function visit(value) {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+
+    if (Array.isArray(value.annotations)) {
+      value.annotations.forEach(function(annotation) {
+        if (!annotation || typeof annotation !== "object") return;
+        const citation = annotation.url_citation || annotation;
+        add(citation.title || citation.name, citation.url || citation.uri);
+      });
+    }
+
+    add(value.title || value.name, value.url || value.uri || value.href || value.link);
+    Object.values(value).forEach(visit);
+  }
+
+  visit(data?.output);
+  visit(data?.output_text);
+  visit(data?.annotations);
+  return sources.slice(0, 10);
+}
+
+function getResponsesOutputText(data) {
+  if (typeof data?.output_text === "string" && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+
+  const parts = [];
+  (data?.output || []).forEach(function(item) {
+    if (item?.type !== "message" || item?.role !== "assistant") return;
+    (item.content || []).forEach(function(content) {
+      if (
+        (content?.type === "output_text" || content?.type === "text") &&
+        typeof content.text === "string"
+      ) {
+        parts.push(content.text);
+      }
+    });
+  });
+
+  return parts.join("\n").trim();
+}
+
 async function createWebSearchResponse(
   apiKey,
   messages,
   memories,
   mode
 ) {
-  const input = [];
-
-  input.push({
-    role: "system",
-    content: SYSTEM_PROMPT
-  });
-
-  input.push({
-    role: "system",
-    content: getConversationBehavior(messages)
-  });
-
-  input.push({
-    role: "system",
-    content:
-      "Você está respondendo com pesquisa na web obrigatória. Pesquise a solicitação do usuário usando o navegador, não responda apenas com conhecimento prévio. Use somente fatos encontrados nos resultados desta pesquisa. Não invente números, datas, nomes de sites ou URLs. Compare fontes independentes quando possível. Diferencie dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Nunca fabrique um link."
-  });
+  const input = [
+    {
+      role: "system",
+      content: SYSTEM_PROMPT + "\n\n" +
+        getConversationBehavior(messages) + "\n\n" +
+        "Você está respondendo com pesquisa na web obrigatória. Use o navegador para pesquisar a solicitação. Baseie fatos atuais somente no conteúdo encontrado durante esta pesquisa. Compare fontes independentes quando possível. Não invente números, datas, nomes de sites ou URLs. Diferencie dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Não escreva URLs manualmente: use as fontes retornadas pelo navegador."
+    }
+  ];
 
   const contextualMemories = selectContextualMemories(memories, messages);
-
   if (contextualMemories.length) {
     input.push({
       role: "system",
-      content:
-        "Memórias do usuário para contexto. Use somente quando forem relevantes; não mencione a lista sem necessidade. Priorize o que o usuário acabou de dizer.\n" +
+      content: "Memórias relevantes do usuário (use apenas se necessário):\n" +
         contextualMemories.map(function(memory) {
           return "- " + memory;
         }).join("\n")
@@ -1384,7 +1434,7 @@ async function createWebSearchResponse(
   for (const model of modelsToTry) {
     try {
       const response = await fetch(
-        "https://api.groq.com/openai/v1/chat/completions",
+        "https://api.groq.com/openai/v1/responses",
         {
           method: "POST",
           headers: {
@@ -1393,12 +1443,9 @@ async function createWebSearchResponse(
           },
           body: JSON.stringify({
             model,
-            messages: input,
-            max_completion_tokens: 2048,
-            temperature: 0.2,
-            reasoning_effort: "low",
-            citation_options: "enabled",
-            stream: false,
+            input,
+            max_output_tokens: 2048,
+            reasoning: { effort: "low" },
             tool_choice: "required",
             tools: [{ type: "browser_search" }]
           })
@@ -1408,22 +1455,20 @@ async function createWebSearchResponse(
       if (!response.ok) {
         const errorText = await response.text();
         throw new Error(
-          "Pesquisa web HTTP " + response.status + ": " + errorText
+          "Pesquisa web HTTP " + response.status + ": " + errorText.slice(0, 700)
         );
       }
 
       const data = await response.json();
-      const answer =
-        data?.choices?.[0]?.message?.content?.trim() || "";
-
+      const answer = getResponsesOutputText(data);
       if (!answer) {
-        throw new Error("A pesquisa web não retornou texto.");
+        throw new Error(
+          "A Responses API não retornou texto. Status: " +
+          (data?.status || "desconhecido")
+        );
       }
 
-      const sources = extractWebSources(data);
-
-      // Só considera a pesquisa concluída quando a resposta traz URLs
-      // provenientes dos resultados reais da ferramenta.
+      const sources = extractResponsesWebSources(data);
       if (sources.length) {
         return {
           text: removeUnverifiedWebLinks(answer, sources),
@@ -1432,7 +1477,7 @@ async function createWebSearchResponse(
       }
 
       lastError = new Error(
-        "O mecanismo de pesquisa não retornou fontes verificáveis."
+        "O navegador respondeu, mas a API não forneceu URLs de fontes verificáveis."
       );
     } catch (error) {
       lastError = error;
@@ -1441,7 +1486,7 @@ async function createWebSearchResponse(
 
   return {
     text:
-      "Tentei pesquisar, inclusive usando o modelo de reserva, mas o mecanismo de busca não retornou fontes verificáveis. Não vou inventar uma resposta nem apresentar links que não consegui confirmar.",
+      "Não consegui concluir a pesquisa: o navegador da Groq não retornou fontes verificáveis. Não vou inventar dados nem links. Tente novamente em instantes.",
     sources: [],
     warning: lastError?.message || "Pesquisa sem fontes verificáveis."
   };
