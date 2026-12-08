@@ -1454,7 +1454,241 @@ async function createWebSearchResponse(
   };
 }
 
-function createWebSearchStream(result) {
+
+const AGENT_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "calculate",
+      description: "Calcula uma expressão matemática com precisão. Use quando uma tarefa exigir cálculos intermediários ou resultados numéricos.",
+      parameters: {
+        type: "object",
+        properties: {
+          expression: { type: "string", description: "Expressão matemática, por exemplo (125 * 4) / 3." }
+        },
+        required: ["expression"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_web",
+      description: "Pesquisa informações atuais na web. Use quando precisar verificar fatos externos, comparar opções ou obter dados recentes.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Consulta objetiva para a pesquisa." }
+        },
+        required: ["query"],
+        additionalProperties: false
+      }
+    }
+  }
+];
+
+async function executeAgentTool(toolName, rawArguments, context) {
+  let args = {};
+  try {
+    args = typeof rawArguments === "string"
+      ? JSON.parse(rawArguments)
+      : (rawArguments || {});
+  } catch {
+    return { error: "Argumentos inválidos para a ferramenta." };
+  }
+
+  if (toolName === "calculate") {
+    const expression = typeof args.expression === "string"
+      ? args.expression.trim().slice(0, 160)
+      : "";
+    if (!expression) return { error: "A expressão não foi informada." };
+
+    try {
+      const result = calculateExpression(expression);
+      if (result === null) return { error: "Não consegui interpretar essa expressão." };
+      return {
+        expression,
+        result: formatCalculatorResult(result)
+      };
+    } catch (error) {
+      return { error: error?.message || "Falha no cálculo." };
+    }
+  }
+
+  if (toolName === "search_web") {
+    const query = typeof args.query === "string"
+      ? args.query.trim().slice(0, 300)
+      : "";
+    if (!query) return { error: "A consulta de pesquisa está vazia." };
+
+    const searchMessages = context.messages.concat([{
+      role: "user",
+      content: "Pesquise especificamente: " + query
+    }]);
+    const result = await createWebSearchResponse(
+      context.apiKey,
+      searchMessages,
+      context.memories,
+      context.mode
+    );
+
+    context.sources.push(...(result.sources || []));
+    return {
+      query,
+      findings: String(result.text || "").slice(0, 7000),
+      verified_sources: result.sources || [],
+      warning: result.warning || null
+    };
+  }
+
+  return { error: "Ferramenta não permitida: " + String(toolName || "desconhecida") };
+}
+
+async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, env) {
+  const conversation = [{
+    role: "system",
+    content: SYSTEM_PROMPT +
+      "\\n\\nVOCÊ É O AGENTE CENTRAL DA NEXA.\\n" +
+      "Seu trabalho é entender o objetivo do usuário, planejar internamente as etapas necessárias e usar as ferramentas disponíveis quando elas ajudarem a concluir a tarefa.\\n" +
+      "Não diga que executou uma ação sem realmente executar uma ferramenta e conferir o resultado.\\n" +
+      "Use cálculo para números; use pesquisa para fatos externos e atuais.\\n" +
+      "Você pode combinar ferramentas em uma mesma tarefa. Depois de receber os resultados, avalie se precisa de outra etapa.\\n" +
+      "Se uma ferramenta falhar, tente uma alternativa segura quando houver; caso contrário, explique o impedimento.\\n" +
+      "Não invente ferramentas, acessos ao Android, ações externas ou resultados. Não afirme que controlou aplicativos ou o celular.\\n" +
+      "Para tarefas que exigem ações ainda não disponíveis, explique o que conseguiu fazer e o que falta.\\n" +
+      "Responda em português brasileiro, com clareza e sem narrar raciocínio interno."
+  }];
+
+  const contextualMemories = selectContextualMemories(memories, messages);
+  if (contextualMemories.length) {
+    conversation.push({
+      role: "system",
+      content: "Memórias relevantes do usuário:\\n" +
+        contextualMemories.map(memory => "- " + memory).join("\\n")
+    });
+  }
+
+  for (const message of messages) {
+    if (!message || !message.content) continue;
+    conversation.push({
+      role: message.role === "assistant" ? "assistant" : "user",
+      content: String(message.content)
+    });
+  }
+
+  const toolContext = {
+    apiKey,
+    messages,
+    memories,
+    mode,
+    userId,
+    env,
+    sources: []
+  };
+
+  async function requestModel(allowTools) {
+    const payload = {
+      model: PRIMARY_MODEL,
+      messages: conversation,
+      max_completion_tokens: mode === "maximum" || mode === "high" ? 1800 : 1200,
+      temperature: 0.4,
+      stream: false,
+      reasoning_effort: THINKING_LEVELS[mode] || "low"
+    };
+
+    if (allowTools) {
+      payload.tools = AGENT_TOOLS;
+      payload.tool_choice = "auto";
+    }
+
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error("Agente central HTTP " + response.status + ": " + errorText.slice(0, 500));
+    }
+
+    const data = await response.json();
+    const message = data?.choices?.[0]?.message;
+    if (!message) throw new Error("O agente central não retornou uma mensagem.");
+    return message;
+  }
+
+  let toolCallsExecuted = 0;
+  for (let round = 0; round < 3; round++) {
+    const assistantMessage = await requestModel(true);
+    const calls = Array.isArray(assistantMessage.tool_calls)
+      ? assistantMessage.tool_calls
+      : [];
+
+    if (!calls.length) {
+      const answer = typeof assistantMessage.content === "string"
+        ? assistantMessage.content.trim()
+        : "";
+      if (!answer) throw new Error("O agente central terminou sem uma resposta.");
+      return {
+        text: answer,
+        sources: toolContext.sources.filter((source, index, list) =>
+          source?.url && list.findIndex(item => item?.url === source.url) === index
+        ).slice(0, 8),
+        toolsExecuted: toolCallsExecuted
+      };
+    }
+
+    conversation.push({
+      role: "assistant",
+      content: assistantMessage.content || null,
+      tool_calls: calls
+    });
+
+    for (const call of calls) {
+      if (toolCallsExecuted >= 5) {
+        conversation.push({
+          role: "tool",
+          tool_call_id: call.id,
+          name: call.function?.name || "unknown",
+          content: JSON.stringify({ error: "Limite de ferramentas desta tarefa atingido." })
+        });
+        continue;
+      }
+
+      const name = call.function?.name || "";
+      const result = await executeAgentTool(name, call.function?.arguments, toolContext);
+      toolCallsExecuted++;
+
+      conversation.push({
+        role: "tool",
+        tool_call_id: call.id,
+        name,
+        content: JSON.stringify(result)
+      });
+    }
+  }
+
+  const finalMessage = await requestModel(false);
+  const finalText = typeof finalMessage.content === "string"
+    ? finalMessage.content.trim()
+    : "";
+  if (!finalText) throw new Error("O agente atingiu o limite de etapas sem concluir a resposta.");
+
+  return {
+    text: finalText,
+    sources: toolContext.sources.filter((source, index, list) =>
+      source?.url && list.findIndex(item => item?.url === source.url) === index
+    ).slice(0, 8),
+    toolsExecuted: toolCallsExecuted
+  };
+}
+
+function createWebSearchStream(result, modelName) {
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -1475,7 +1709,7 @@ function createWebSearchStream(result) {
           "data: " +
           JSON.stringify({
             type: "done",
-            model: "nexa-web-search",
+            model: modelName || "nexa-web-search",
             sources: result.sources
           }) +
           "\n\n"
@@ -1744,6 +1978,31 @@ export async function onRequestPost(context) {
           },
           503
         );
+      }
+    }
+
+    // O agente central coordena ferramentas em várias etapas. Se a chamada
+    // estruturada falhar, o fluxo de chat tradicional continua como fallback.
+    if (!imageContext) {
+      try {
+        const agentResult = await runAgentOrchestrator(
+          env.GROQ_API_KEY,
+          messages,
+          memories,
+          mode,
+          userId,
+          env
+        );
+
+        if (context?.waitUntil) {
+          context.waitUntil(
+            extractMemory(env, userId, userMessage, agentResult.text)
+          );
+        }
+
+        return createWebSearchStream(agentResult, "nexa-agent-core");
+      } catch (agentError) {
+        console.error("NEXA agent orchestrator fallback:", agentError);
       }
     }
 
