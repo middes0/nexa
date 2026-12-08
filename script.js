@@ -1412,26 +1412,6 @@ function renderHistory() {
       openConversation(conversation.id);
     });
 
-    const actions = document.createElement("div");
-    actions.className = "memory-item-actions";
-    const editButton = document.createElement("button");
-    editButton.type = "button";
-    editButton.className = "memory-edit";
-    editButton.textContent = "Editar";
-    editButton.addEventListener("click", async function() {
-      const current = String(memory.memory || "").replace(/^\[[^\]]+\]\s*/, "");
-      const next = window.prompt("Editar esta memória:", current);
-      if (next === null || !next.trim()) return;
-      editButton.disabled = true;
-      try {
-        const data = await requestMemories("update_memory", Number(memory.id), next.trim());
-        renderMemories(data.memories);
-      } catch (error) {
-        editButton.disabled = false;
-        console.error("Erro ao editar memória:", error);
-      }
-    });
-
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "history-delete";
@@ -1674,6 +1654,26 @@ function renderMemories(memories) {
     body.appendChild(icon);
     body.appendChild(category);
     body.appendChild(text);
+
+    const actions = document.createElement("div");
+    actions.className = "memory-item-actions";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "memory-edit";
+    editButton.textContent = "Editar";
+    editButton.addEventListener("click", async function() {
+      const current = String(memory.memory || "").replace(/^\[[^\]]+\]\s*/, "");
+      const next = window.prompt("Editar esta memória:", current);
+      if (next === null || !next.trim()) return;
+      editButton.disabled = true;
+      try {
+        const data = await requestMemories("update_memory", Number(memory.id), next.trim());
+        renderMemories(data.memories);
+      } catch (error) {
+        editButton.disabled = false;
+        console.error("Erro ao editar memória:", error);
+      }
+    });
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
