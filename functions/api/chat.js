@@ -403,7 +403,7 @@ function normalizeMemoryCategory(memory) {
 }
 function parseExplicitMemory(message) {
   const match = String(message || "").trim().match(/^(?:nexa[, :]*)?(?:lembre(?:-se)?(?: de)?|guarde(?: na memória)?|memorize|anote(?: que)?)\s+(.+)$/i);
-  return match ? match[1].trim().replace(/[.!?]+$/, "").slice(0, 450) : "";
+  return match ? match[1].trim().replace(/^que\s+/i, "").replace(/[.!?]+$/, "").slice(0, 450) : "";
 }
 async function extractMemory(env, userId, userMessage, assistantMessage) {
   if (!env.GROQ_API_KEY || !userId || !userMessage) return;
