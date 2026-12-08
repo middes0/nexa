@@ -1412,6 +1412,26 @@ function renderHistory() {
       openConversation(conversation.id);
     });
 
+    const actions = document.createElement("div");
+    actions.className = "memory-item-actions";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "memory-edit";
+    editButton.textContent = "Editar";
+    editButton.addEventListener("click", async function() {
+      const current = String(memory.memory || "").replace(/^\[[^\]]+\]\s*/, "");
+      const next = window.prompt("Editar esta memória:", current);
+      if (next === null || !next.trim()) return;
+      editButton.disabled = true;
+      try {
+        const data = await requestMemories("update_memory", Number(memory.id), next.trim());
+        renderMemories(data.memories);
+      } catch (error) {
+        editButton.disabled = false;
+        console.error("Erro ao editar memória:", error);
+      }
+    });
+
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "history-delete";
@@ -1578,7 +1598,7 @@ function loadMemory() {
    MEMÓRIAS DE VERDADE
 ========================= */
 
-async function requestMemories(action, memoryId) {
+async function requestMemories(action, memoryId, memoryText) {
   const response = await fetch(API_URL, {
     method: "POST",
     headers: {
@@ -1587,6 +1607,7 @@ async function requestMemories(action, memoryId) {
     body: JSON.stringify({
       action,
       memoryId,
+      memory: memoryText,
       userId
     })
   });
@@ -1643,10 +1664,15 @@ function renderMemories(memories) {
     icon.className = "memory-item-icon";
     icon.textContent = "◈";
 
+    const category = document.createElement("span");
+    const categoryMatch = String(memory.memory || "").match(/^\[([^\]]+)\]\s*/);
+    category.className = "memory-category";
+    category.textContent = categoryMatch ? categoryMatch[1] : "Memória";
     const text = document.createElement("p");
-    text.textContent = memory.memory;
+    text.textContent = String(memory.memory || "").replace(/^\[[^\]]+\]\s*/, "");
 
     body.appendChild(icon);
+    body.appendChild(category);
     body.appendChild(text);
 
     const deleteButton = document.createElement("button");
@@ -1668,8 +1694,10 @@ function renderMemories(memories) {
       }
     });
 
+    actions.appendChild(editButton);
+    actions.appendChild(deleteButton);
     item.appendChild(body);
-    item.appendChild(deleteButton);
+    item.appendChild(actions);
     memoryList.appendChild(item);
   });
 }
