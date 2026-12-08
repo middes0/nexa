@@ -646,19 +646,36 @@ function buildContents(messages, memories) {
 }
 
 function normalizeCalculatorExpression(input) {
-  let expression = String(input || "").trim().toLowerCase();
+  let expression = String(input || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
+  // Remove comandos naturais antes de interpretar a expressão.
   expression = expression
-    .replace(/quanto é|quanto e|calcule|calcular|resultado de|qual é|qual e/g, "")
+    .replace(/^(?:por favor[, ]*)?(?:quanto e|calcule|calcular|calcula|resultado de|qual e|resolva|resolva para mim)\s*/i, "")
+    .replace(/\b(?:explique|explica|mostre|mostra|usando|apenas|somente|responda|detalhe|passo a passo)\b[\s\S]*$/i, "")
+    .replace(/[?!=;:]+$/g, "")
+    .trim();
+
+  // "15% de 240" vira "15/100 * 240".
+  expression = expression
+    .replace(/\bpor cento\b/g, "%")
     .replace(/\bde\b/g, "*")
     .replace(/[x×]/g, "*")
     .replace(/,/g, ".")
     .replace(/%/g, "/100")
-    .replace(/[^0-9+\-*\/().%^ \t]/g, "")
-    .replace(/\^/g, "**")
+    .replace(/\.$/, "")
     .trim();
 
-  return expression;
+  // Não apaga letras ou símbolos desconhecidos silenciosamente:
+  // isso poderia juntar números diferentes e produzir um resultado falso.
+  if (!expression || !/^[0-9+\-*\/().%^ \t]+$/.test(expression)) {
+    return "";
+  }
+
+  return expression.replace(/\^/g, "**").trim();
 }
 
 function tokenizeCalculator(expression) {
@@ -1242,7 +1259,7 @@ function createCalculatorResponse(toolResult) {
 
 function extractWebSources(data) {
   const sources = [];
-  const executedTools = data?.choices?.[0]?.message?.executed_tools;
+  const message = data?.choices?.[0]?.message || {};
 
   function visit(value) {
     if (!value) return;
@@ -1254,31 +1271,44 @@ function extractWebSources(data) {
 
     if (typeof value !== "object") return;
 
-    if (
-      typeof value.url === "string" &&
-      /^https?:\/\//i.test(value.url)
-    ) {
+    const url =
+      typeof value.url === "string"
+        ? value.url
+        : typeof value.uri === "string"
+          ? value.uri
+          : "";
+
+    if (/^https?:\/\//i.test(url)) {
       sources.push({
         title:
           typeof value.title === "string" && value.title.trim()
             ? value.title.trim()
-            : value.url,
-        url: value.url
+            : typeof value.name === "string" && value.name.trim()
+              ? value.name.trim()
+              : url,
+        url
       });
     }
 
+    // Groq pode retornar resultados em browser_results, search_results
+    // e também anotações de citação no objeto da mensagem.
     Object.keys(value).forEach(function(key) {
       if (
         key === "search_results" ||
+        key === "browser_results" ||
         key === "results" ||
-        key === "executed_tools"
+        key === "executed_tools" ||
+        key === "annotations" ||
+        key === "url_citation" ||
+        key === "citations"
       ) {
         visit(value[key]);
       }
     });
   }
 
-  visit(executedTools);
+  visit(message.executed_tools);
+  visit(message.annotations);
 
   return sources
     .filter(function(source, index, array) {
@@ -1287,6 +1317,21 @@ function extractWebSources(data) {
       }) === index;
     })
     .slice(0, 8);
+}
+
+function removeUnverifiedWebLinks(text, sources) {
+  const verifiedUrls = new Set(
+    (sources || []).map(function(source) {
+      return source.url.replace(/[.,;!?]+$/, "");
+    })
+  );
+
+  return String(text || "").replace(/https?:\/\/[^\s<>"')\]]+/gi, function(url) {
+    const cleanUrl = url.replace(/[.,;!?]+$/, "");
+    return verifiedUrls.has(cleanUrl)
+      ? url
+      : "[link não verificado removido]";
+  });
 }
 
 async function createWebSearchResponse(
@@ -1305,6 +1350,12 @@ async function createWebSearchResponse(
   input.push({
     role: "system",
     content: getConversationBehavior(messages)
+  });
+
+  input.push({
+    role: "system",
+    content:
+      "Você está respondendo com pesquisa na web obrigatória. Use somente fatos encontrados nos resultados desta pesquisa. Não invente números, datas, nomes de sites ou URLs. Compare fontes independentes quando possível. Diferencie claramente dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Nunca fabrique um link para parecer que citou uma fonte."
   });
 
   const contextualMemories = selectContextualMemories(memories, messages);
@@ -1351,6 +1402,8 @@ async function createWebSearchResponse(
               ? 768
               : 512,
         temperature: 0.2,
+        max_completion_tokens: 1200,
+        citation_options: "enabled",
         stream: false,
         tool_choice: "required",
         tools: [
@@ -1382,9 +1435,17 @@ async function createWebSearchResponse(
     );
   }
 
+  const sources = extractWebSources(data);
+  const safeText = removeUnverifiedWebLinks(text, sources);
+
+  const finalText = sources.length
+    ? safeText
+    : safeText +
+      "\n\nNão consegui recuperar links de fontes verificáveis nesta pesquisa. Por isso, não vou apresentar referências que não consegui confirmar.";
+
   return {
-    text,
-    sources: extractWebSources(data)
+    text: finalText,
+    sources
   };
 }
 
