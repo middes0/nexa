@@ -1259,26 +1259,25 @@ function createCalculatorResponse(toolResult) {
 
 function extractWebSources(data) {
   const sources = [];
-  const message = data?.choices?.[0]?.message || {};
+  const seenObjects = new WeakSet();
 
   function visit(value) {
-    if (!value) return;
+    if (!value || typeof value !== "object") return;
+
+    if (seenObjects.has(value)) return;
+    seenObjects.add(value);
 
     if (Array.isArray(value)) {
       value.forEach(visit);
       return;
     }
 
-    if (typeof value !== "object") return;
+    const urlCandidates = [value.url, value.uri, value.href, value.link];
+    const url = urlCandidates.find(function(candidate) {
+      return typeof candidate === "string" && /^https?:\/\//i.test(candidate);
+    });
 
-    const url =
-      typeof value.url === "string"
-        ? value.url
-        : typeof value.uri === "string"
-          ? value.uri
-          : "";
-
-    if (/^https?:\/\//i.test(url)) {
+    if (url) {
       sources.push({
         title:
           typeof value.title === "string" && value.title.trim()
@@ -1286,29 +1285,22 @@ function extractWebSources(data) {
             : typeof value.name === "string" && value.name.trim()
               ? value.name.trim()
               : url,
-        url
+        url: url.trim()
       });
     }
 
-    // Groq pode retornar resultados em browser_results, search_results
-    // e também anotações de citação no objeto da mensagem.
-    Object.keys(value).forEach(function(key) {
-      if (
-        key === "search_results" ||
-        key === "browser_results" ||
-        key === "results" ||
-        key === "executed_tools" ||
-        key === "annotations" ||
-        key === "url_citation" ||
-        key === "citations"
-      ) {
-        visit(value[key]);
-      }
-    });
+    // Percorre toda a estrutura retornada pela Groq. Os resultados podem
+    // aparecer em message.executed_tools, choice.delta.executed_tools
+    // ou dentro de search_results/browser_results.
+    Object.values(value).forEach(visit);
   }
 
-  visit(message.executed_tools);
-  visit(message.annotations);
+  const choice = data?.choices?.[0] || {};
+  visit(choice);
+  visit(choice.message);
+  visit(choice.delta);
+  visit(data?.executed_tools);
+  visit(data?.annotations);
 
   return sources
     .filter(function(source, index, array) {
