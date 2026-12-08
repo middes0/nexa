@@ -1640,7 +1640,7 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
         : "";
       if (!answer) throw new Error("O agente central terminou sem uma resposta.");
       return {
-        text: answer,
+        text: removeUnverifiedWebLinks(answer, toolContext.sources),
         sources: toolContext.sources.filter((source, index, list) =>
           source?.url && list.findIndex(item => item?.url === source.url) === index
         ).slice(0, 8),
@@ -1685,7 +1685,7 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
   if (!finalText) throw new Error("O agente atingiu o limite de etapas sem concluir a resposta.");
 
   return {
-    text: finalText,
+    text: removeUnverifiedWebLinks(finalText, toolContext.sources),
     sources: toolContext.sources.filter((source, index, list) =>
       source?.url && list.findIndex(item => item?.url === source.url) === index
     ).slice(0, 8),
