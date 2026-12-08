@@ -1522,7 +1522,10 @@ async function executeAgentTool(toolName, rawArguments, context) {
       : "";
     if (!query) return { error: "A consulta de pesquisa está vazia." };
 
-    const searchMessages = context.messages.map(message => ({\n      role: message.role === "assistant" || message.role === "model" ? "assistant" : "user",\n      content: String(message.content || "")\n    })).concat([{
+    const searchMessages = context.messages.map(message => ({
+      role: message.role === "assistant" || message.role === "model" ? "assistant" : "user",
+      content: String(message.content || "")
+    })).concat([{
       role: "user",
       content: "Pesquise especificamente: " + query
     }]);
@@ -1549,14 +1552,14 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
   const conversation = [{
     role: "system",
     content: SYSTEM_PROMPT +
-      "\\n\\nVOCÊ É O AGENTE CENTRAL DA NEXA.\\n" +
-      "Seu trabalho é entender o objetivo do usuário, planejar internamente as etapas necessárias e usar as ferramentas disponíveis quando elas ajudarem a concluir a tarefa.\\n" +
-      "Não diga que executou uma ação sem realmente executar uma ferramenta e conferir o resultado.\\n" +
-      "Use cálculo para números; use pesquisa para fatos externos e atuais.\\n" +
-      "Você pode combinar ferramentas em uma mesma tarefa. Depois de receber os resultados, avalie se precisa de outra etapa.\\n" +
-      "Se uma ferramenta falhar, tente uma alternativa segura quando houver; caso contrário, explique o impedimento.\\n" +
-      "Não invente ferramentas, acessos ao Android, ações externas ou resultados. Não afirme que controlou aplicativos ou o celular.\\n" +
-      "Para tarefas que exigem ações ainda não disponíveis, explique o que conseguiu fazer e o que falta.\\n" +
+      "\n\nVOCÊ É O AGENTE CENTRAL DA NEXA.\n" +
+      "Seu trabalho é entender o objetivo do usuário, planejar internamente as etapas necessárias e usar as ferramentas disponíveis quando elas ajudarem a concluir a tarefa.\n" +
+      "Não diga que executou uma ação sem realmente executar uma ferramenta e conferir o resultado.\n" +
+      "Use cálculo para números; use pesquisa para fatos externos e atuais.\n" +
+      "Você pode combinar ferramentas em uma mesma tarefa. Depois de receber os resultados, avalie se precisa de outra etapa.\n" +
+      "Se uma ferramenta falhar, tente uma alternativa segura quando houver; caso contrário, explique o impedimento.\n" +
+      "Não invente ferramentas, acessos ao Android, ações externas ou resultados. Não afirme que controlou aplicativos ou o celular.\n" +
+      "Para tarefas que exigem ações ainda não disponíveis, explique o que conseguiu fazer e o que falta.\n" +
       "Responda em português brasileiro, com clareza e sem narrar raciocínio interno."
   }];
 
@@ -1564,15 +1567,15 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
   if (contextualMemories.length) {
     conversation.push({
       role: "system",
-      content: "Memórias relevantes do usuário:\\n" +
-        contextualMemories.map(memory => "- " + memory).join("\\n")
+      content: "Memórias relevantes do usuário:\n" +
+        contextualMemories.map(memory => "- " + memory).join("\n")
     });
   }
 
   for (const message of messages) {
     if (!message || !message.content) continue;
     conversation.push({
-      role: message.role === "assistant" ? "assistant" : "user",
+      role: message.role === "assistant" || message.role === "model" ? "assistant" : "user",
       content: String(message.content)
     });
   }
@@ -1594,6 +1597,8 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
       max_completion_tokens: mode === "maximum" || mode === "high" ? 1800 : 1200,
       temperature: 0.4,
       stream: false,
+      parallel_tool_calls: false,
+      include_reasoning: false,
       reasoning_effort: THINKING_LEVELS[mode] || "low"
     };
 
