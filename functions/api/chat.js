@@ -1389,7 +1389,6 @@ async function createWebSearchResponse(
             temperature: 1,
             top_p: 1,
             reasoning_effort: "low",
-            citation_options: "enabled",
             stream: false,
             tool_choice: "required",
             tools: [{ type: "browser_search" }]
@@ -1438,10 +1437,9 @@ async function createWebSearchResponse(
 
   return {
     text:
-      "A pesquisa falhou. Diagnóstico técnico: " +
-      String(lastError?.message || "erro desconhecido").slice(0, 500),
+      "Não consegui concluir a pesquisa: o Browser Search da Groq falhou ao processar a solicitação. Não vou inventar dados nem links. Tente novamente em instantes.",
     sources: [],
-    warning: lastError?.message || "Pesquisa sem referências verificáveis."
+    warning: lastError?.message || "Falha no Browser Search."
   };
 }
 
