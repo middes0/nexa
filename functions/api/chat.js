@@ -1365,7 +1365,7 @@ async function createWebSearchResponse(
 
   for (const message of messages) {
     input.push({
-      role: message.role === "assistant" ? "assistant" : "user",
+      role: message.role === "assistant" || message.role === "model" ? "assistant" : "user",
       content: message.content
     });
   }
@@ -1522,7 +1522,7 @@ async function executeAgentTool(toolName, rawArguments, context) {
       : "";
     if (!query) return { error: "A consulta de pesquisa está vazia." };
 
-    const searchMessages = context.messages.concat([{
+    const searchMessages = context.messages.map(message => ({\n      role: message.role === "assistant" || message.role === "model" ? "assistant" : "user",\n      content: String(message.content || "")\n    })).concat([{
       role: "user",
       content: "Pesquise especificamente: " + query
     }]);
