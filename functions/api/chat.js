@@ -1346,7 +1346,9 @@ async function createWebSearchResponse(
         "5. Se fontes divergirem, não faça média nem escolha silenciosamente um número. Mostre os valores com suas respectivas fontes, datas, horários e tipos de cotação, e explique que não são diretamente comparáveis quando for o caso.\n" +
         "6. Não atribua a uma fonte um número que aparece em outra. Associe cada valor explicitamente à página que realmente o informa.\n" +
         "7. Se não conseguir confirmar a data/hora ou a origem de um número, não o apresente como cotação atual. Diga que a informação não pôde ser verificada.\n" +
-        "8. Termine pesquisas factuais com fontes clicáveis/citações que sustentem os números e afirmações principais. Nunca invente referências."
+        "8. Termine pesquisas factuais com fontes clicáveis/citações que sustentem os números e afirmações principais. Nunca invente referências.\n" +
+        "9. Quando a pergunta envolver PTAX, inclua entre as fontes o link direto da consulta oficial do Banco Central (https://ptax.bcb.gov.br/ptax_internet/consultarUltimaCotacaoDolar.do) e confirme nele a data e as taxas. Se não conseguir consultar a fonte oficial, não diga que confirmou no Banco Central: informe que a confirmação oficial falhou e apresente o dado como não verificado.\n" +
+        "10. Não apresente um horário exato de cotação se nenhuma fonte consultada informar esse horário. Se houver apenas um horário aproximado ou o horário do último negócio, identifique-o corretamente."
     }
   ];
 
