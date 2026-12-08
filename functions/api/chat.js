@@ -1331,7 +1331,7 @@ function extractResponsesWebSources(data) {
   const seen = new Set();
 
   function add(title, url) {
-    if (typeof url !== "string" || !/^https?:\\/\\//i.test(url)) return;
+    if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
     const cleanUrl = url.trim().replace(/[.,;!?]+$/, "");
     if (!cleanUrl || seen.has(cleanUrl)) return;
     seen.add(cleanUrl);
@@ -1384,7 +1384,7 @@ function getResponsesOutputText(data) {
     });
   });
 
-  return parts.join("\\n").trim();
+  return parts.join("\n").trim();
 }
 
 async function createWebSearchResponse(
@@ -1396,8 +1396,8 @@ async function createWebSearchResponse(
   const input = [
     {
       role: "system",
-      content: SYSTEM_PROMPT + "\\n\\n" +
-        getConversationBehavior(messages) + "\\n\\n" +
+      content: SYSTEM_PROMPT + "\n\n" +
+        getConversationBehavior(messages) + "\n\n" +
         "Você está respondendo com pesquisa na web obrigatória. Use o navegador para pesquisar a solicitação. Baseie fatos atuais somente no conteúdo encontrado durante esta pesquisa. Compare fontes independentes quando possível. Não invente números, datas, nomes de sites ou URLs. Diferencie dado confirmado, estimativa e informação não encontrada. Se os resultados forem insuficientes ou contraditórios, informe a limitação. Não escreva URLs manualmente: use as fontes retornadas pelo navegador."
     }
   ];
@@ -1406,10 +1406,10 @@ async function createWebSearchResponse(
   if (contextualMemories.length) {
     input.push({
       role: "system",
-      content: "Memórias relevantes do usuário (use apenas se necessário):\\n" +
+      content: "Memórias relevantes do usuário (use apenas se necessário):\n" +
         contextualMemories.map(function(memory) {
           return "- " + memory;
-        }).join("\\n")
+        }).join("\n")
     });
   }
 
