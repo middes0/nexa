@@ -1397,12 +1397,11 @@ async function createWebSearchResponse(
         messages: input,
         max_completion_tokens:
           mode === "maximum"
-            ? 1024
+            ? 1200
             : mode === "high"
-              ? 768
-              : 512,
+              ? 1200
+              : 1024,
         temperature: 0.2,
-        max_completion_tokens: 1200,
         citation_options: "enabled",
         stream: false,
         tool_choice: "required",
