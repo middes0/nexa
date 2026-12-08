@@ -2500,7 +2500,7 @@ async function handleAndroidNativeCommand(text) {
   if (!appMatch) return null;
 
   const requested = appMatch[1]
-    .replace(/^(?:app|aplicativo)\\s+/, "")
+    .replace(/^(?:app|aplicativo)\\s+(?:do|da|de)?\\s*/, "")
     .replace(/^(?:o|a)\\s+/, "")
     .trim();
 
