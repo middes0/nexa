@@ -656,7 +656,7 @@ function normalizeCalculatorExpression(input) {
   expression = expression
     .replace(/^(?:por favor[, ]*)?(?:quanto e|calcule|calcular|calcula|resultado de|qual e|resolva|resolva para mim)\s*/i, "")
     .replace(/\b(?:explique|explica|mostre|mostra|usando|apenas|somente|responda|detalhe|passo a passo)\b[\s\S]*$/i, "")
-    .replace(/[?!=;:]+$/g, "")
+    .replace(/[?!=;:]+\s*$/g, "")
     .trim();
 
   // "15% de 240" vira "15/100 * 240".
