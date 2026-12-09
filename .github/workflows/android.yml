@@ -130,6 +130,19 @@ jobs:
                   // Plugins personalizados devem ser registrados antes de inicializar a Bridge.
                   registerPlugin(NEXAAndroidBridge.class);
                   super.onCreate(savedInstanceState);
+
+                  // Garante o registro também na Bridge já inicializada.
+                  // Isso evita que o plugin fique ausente no registro nativo em tempo de execução.
+                  if (getBridge() != null && getBridge().getPlugin("NEXAAndroid") == null) {
+                      getBridge().registerPlugin(NEXAAndroidBridge.class);
+                  }
+
+                  android.util.Log.i(
+                      "NEXA",
+                      "NEXAAndroid plugin registrado: " +
+                          (getBridge() != null && getBridge().getPlugin("NEXAAndroid") != null)
+                  );
+
                   requestNexaVoicePermissions();
               }
 
@@ -175,6 +188,11 @@ jobs:
           '''
           if "NEXAAndroidBridge.class" not in text:
               text = text.replace("\n}", on_create + "\n}\n", 1)
+
+          if "registerPlugin(NEXAAndroidBridge.class)" not in text:
+              raise SystemExit("Plugin NEXAAndroid não foi registrado na MainActivity")
+          if 'getBridge().getPlugin("NEXAAndroid")' not in text:
+              raise SystemExit("Verificação de registro nativo ausente na MainActivity")
 
           activity.write_text(text)
           PY
