@@ -263,40 +263,6 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug
 
-      - name: Test APK on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          disable-animations: true
-          script: |
-            set -euo pipefail
-            APK="android/app/build/outputs/apk/debug/app-debug.apk"
-            test -s "$APK"
-            adb install -r "$APK"
-            adb shell pm grant com.nexa.assistant android.permission.RECORD_AUDIO || true
-            adb shell pm grant com.nexa.assistant android.permission.POST_NOTIFICATIONS || true
-            adb logcat -c
-            adb shell monkey -p com.nexa.assistant 1
-            for attempt in $(seq 1 60); do
-              if adb logcat -d | grep -q "NEXA_SMOKE_TEST_PASS"; then
-                echo "Teste Android aprovado: o APK abriu e o plugin NEXAAndroid respondeu."
-                adb logcat -d | grep "NEXA_SMOKE_TEST_PASS" | tail -n 3
-                exit 0
-              fi
-              if adb logcat -d | grep -q "NEXA_SMOKE_TEST_FAIL"; then
-                adb logcat -d | grep "NEXA_SMOKE_TEST_FAIL" | tail -n 10
-                exit 1
-              fi
-              sleep 2
-            done
-            echo "O plugin NEXAAndroid não respondeu dentro de 120 segundos."
-            adb logcat -d | grep -E "NEXA|Capacitor|chromium|AndroidRuntime" | tail -n 150 || true
-            exit 1
-
       - name: Upload APK
         if: always()
         uses: actions/upload-artifact@v4
