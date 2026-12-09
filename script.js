@@ -2497,6 +2497,29 @@ async function handleAndroidNativeCommand(text) {
     }
   }
 
+  const volumeMatch = normalized.match(
+    /^(?:por favor\\s+)?(?:aumenta(?:r)?|sobe|suba|eleva(?:r)?|diminui(?:r)?|abaixa(?:r)?|baixa(?:r)?|reduza|reduz|silencia(?:r)?|coloca(?:r)?|define|ajusta(?:r)?)\\s+(?:o\\s+)?volume(?:\\s+(?:do\\s+)?(?:celular|telefone|som|midia))?(?:\\s+(?:para|em)\\s+(\\d{1,3})\\s*%)?$/ 
+  );
+  if (volumeMatch) {
+    if (!nativePlugin?.adjustVolume) {
+      return { handled: true, reply: "O controle de volume ainda não está disponível neste APK." };
+    }
+    const command = normalized;
+    let direction = "up";
+    if (/\\b(diminui|diminuir|abaixa|abaixar|baixa|baixar|reduza|reduz)\\b/.test(command)) direction = "down";
+    if (/\\b(silencia|silenciar)\\b/.test(command)) direction = "mute";
+    if (/\\b(coloca|colocar|define|ajusta|ajustar)\\b/.test(command) && volumeMatch[1]) direction = "set";
+    try {
+      const args = { direction };
+      if (direction === "set") args.percent = Math.max(0, Math.min(100, Number(volumeMatch[1])));
+      const result = await nativePlugin.adjustVolume(args);
+      return { handled: true, reply: result.message || (result.success ? "Volume ajustado." : "Não consegui ajustar o volume.") };
+    } catch (error) {
+      console.error("NEXA Android adjustVolume:", error);
+      return { handled: true, reply: "Falha ao ajustar o volume do Android: " + (error?.message || "erro desconhecido") };
+    }
+  }
+
   const settingsMatch = normalized.match(
     /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\s+(?:as?\s+)?(?:configuracoes|ajustes)(?:\s+(?:do|de|da)\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
   );
