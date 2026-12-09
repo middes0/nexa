@@ -163,7 +163,7 @@ jobs:
               }
           '''
           if "NEXAAndroidBridge.class" not in text:
-              text = text.replace("\\n}", on_create + "\\n}\\n", 1)
+              text = text.replace("\n}", on_create + "\n}\n", 1)
 
           activity.write_text(text)
           PY
