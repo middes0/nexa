@@ -39,6 +39,40 @@ jobs:
           if marker not in html:
               raise SystemExit('Não encontrei o carregamento de script.js')
           html = html.replace(marker, '<script src="native-bridge.js"></script>\n  ' + marker, 1)
+          # Inclui uma verificação temporária no APK de CI: chama o plugin nativo
+          # real e registra PASS/FAIL no logcat para o emulador validar a Bridge.
+          probe = """
+          <script>
+          (function () {
+            var attempts = 0;
+            var timer = setInterval(async function () {
+              attempts++;
+              var plugin = window.NEXAAndroidPlugin;
+              if (!plugin || typeof plugin.getStatus !== "function") {
+                if (attempts >= 60) {
+                  clearInterval(timer);
+                  console.error("NEXA_SMOKE_TEST_FAIL: plugin JS indisponível");
+                }
+                return;
+              }
+              clearInterval(timer);
+              try {
+                var result = await plugin.getStatus();
+                if (result && result.available === true && result.plugin === "NEXAAndroid") {
+                  console.log("NEXA_SMOKE_TEST_PASS: " + JSON.stringify(result));
+                } else {
+                  console.error("NEXA_SMOKE_TEST_FAIL: resposta inesperada " + JSON.stringify(result));
+                }
+              } catch (error) {
+                console.error("NEXA_SMOKE_TEST_FAIL: " + String(error && error.message || error));
+              }
+            }, 500);
+          })();
+          </script>
+          """
+          html = page.read_text()
+          if "NEXA_SMOKE_TEST_PASS" not in html:
+              html = html.replace("</body>", probe + "\\n</body>", 1)
           page.write_text(html)
           PY
 
@@ -226,8 +260,39 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug
 
+      - name: Test APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            set -euo pipefail
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$APK"
+            adb install -r "$APK"
+            adb shell pm grant com.nexa.assistant android.permission.RECORD_AUDIO || true
+            adb shell pm grant com.nexa.assistant android.permission.POST_NOTIFICATIONS || true
+            adb logcat -c
+            adb shell monkey -p com.nexa.assistant 1
+            for attempt in $(seq 1 60); do
+              if adb logcat -d | grep -q "NEXA_SMOKE_TEST_PASS"; then
+                echo "Teste Android aprovado: o APK abriu e o plugin NEXAAndroid respondeu."
+                adb logcat -d | grep "NEXA_SMOKE_TEST_PASS" | tail -n 3
+                exit 0
+              fi
+              if adb logcat -d | grep -q "NEXA_SMOKE_TEST_FAIL"; then
+                adb logcat -d | grep "NEXA_SMOKE_TEST_FAIL" | tail -n 10
+                exit 1
+              fi
+              sleep 2
+            done
+            echo "O plugin NEXAAndroid não respondeu dentro de 120 segundos."
+            adb logcat -d | grep -E "NEXA|Capacitor|chromium|AndroidRuntime" | tail -n 150 || true
+            exit 1
+
       - name: Upload APK
-        uses: actions/upload-artifact@v4
         with:
           name: NEXA-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
