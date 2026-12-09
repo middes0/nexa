@@ -2472,7 +2472,7 @@ async function handleAndroidNativeCommand(text) {
     .replace(/^\s*nexa[,:]?\s*/, "")
     .trim();
 
-  const nativePlugin = window.Capacitor?.Plugins?.NEXAAndroid;
+  const nativePlugin = window.NEXAAndroidPlugin || window.Capacitor?.Plugins?.NEXAAndroid;
 
   if (/^(?:diagnostico|status)\s+(?:do\s+)?android$/.test(normalized)) {
     if (!nativePlugin?.getStatus) {
