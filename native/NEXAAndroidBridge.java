@@ -37,22 +37,33 @@ public final class NEXAAndroidBridge extends Plugin {
         }
 
         try {
+            final int stream = AudioManager.STREAM_MUSIC;
+            final int max = audio.getStreamMaxVolume(stream);
+            int current = audio.getStreamVolume(stream);
+            int target;
+
             if ("up".equals(direction)) {
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+                target = Math.min(max, current + 1);
             } else if ("down".equals(direction)) {
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                target = Math.max(0, current - 1);
             } else if ("mute".equals(direction)) {
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+                target = 0;
             } else if ("set".equals(direction)) {
                 int percent = Math.max(0, Math.min(100, call.getInt("percent", 50)));
-                int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                int target = Math.round(max * (percent / 100f));
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
+                target = Math.round(max * (percent / 100f));
             } else {
                 call.resolve(result(false, "Comando de volume não reconhecido."));
                 return;
             }
-            call.resolve(result(true, "Volume de mídia ajustado."));
+
+            audio.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI);
+            int actual = audio.getStreamVolume(stream);
+            JSObject response = result(true, "Volume ajustado para " +
+                Math.round((actual * 100f) / Math.max(1, max)) + "%.");
+            response.put("current", actual);
+            response.put("max", max);
+            response.put("percent", Math.round((actual * 100f) / Math.max(1, max)));
+            call.resolve(response);
         } catch (SecurityException error) {
             call.resolve(result(false, "O Android bloqueou a alteração do volume."));
         } catch (Exception error) {
