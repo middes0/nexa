@@ -1,29 +1,34 @@
 package com.nexa.assistant;
 
-import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.webkit.JavascriptInterface;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.util.Locale;
 
-public final class NEXAAndroidBridge {
-    private final Activity activity;
+@CapacitorPlugin(name = "NEXAAndroid")
+public final class NEXAAndroidBridge extends Plugin {
 
-    public NEXAAndroidBridge(Activity activity) {
-        this.activity = activity;
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("available", true);
+        result.put("plugin", "NEXAAndroid");
+        result.put("version", 2);
+        result.put("androidSdk", android.os.Build.VERSION.SDK_INT);
+        call.resolve(result);
     }
 
-    @JavascriptInterface
-    public String isAvailable() {
-        return "{\"available\":true,\"version\":1}";
-    }
-
-    @JavascriptInterface
-    public String openApp(String requestedApp) {
-        String app = normalize(requestedApp);
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String app = normalize(call.getString("app", ""));
         Intent intent;
 
         switch (app) {
@@ -65,29 +70,32 @@ public final class NEXAAndroidBridge {
                 intent = new Intent(Settings.ACTION_SETTINGS);
                 break;
             default:
-                return result(false, "Aplicativo não está na lista de comandos permitidos.");
+                call.resolve(result(false, "Aplicativo não está na lista de comandos permitidos."));
+                return;
         }
 
         if (intent == null) {
-            return result(false, "Não encontrei esse aplicativo instalado.");
+            call.resolve(result(false, "Não encontrei esse aplicativo instalado."));
+            return;
         }
 
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(intent);
-            return result(true, "Abrindo " + app + ".");
+            getActivity().startActivity(intent);
+            call.resolve(result(true, "Abrindo " + app + "."));
         } catch (Exception error) {
-            return result(false, "Não consegui abrir esse aplicativo.");
+            call.resolve(result(false, "Não consegui abrir esse aplicativo."));
         }
     }
 
-    @JavascriptInterface
-    public String openSettings(String requestedSection) {
-        String section = normalize(requestedSection);
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        String section = normalize(call.getString("section", "general"));
         Intent intent;
 
         switch (section) {
             case "wifi":
+            case "wi-fi":
                 intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
                 break;
             case "bluetooth":
@@ -116,7 +124,7 @@ public final class NEXAAndroidBridge {
             case "notifications":
             case "notificacoes":
                 intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
                 break;
             default:
                 intent = new Intent(Settings.ACTION_SETTINGS);
@@ -125,15 +133,15 @@ public final class NEXAAndroidBridge {
 
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(intent);
-            return result(true, "Abrindo configurações: " + section + ".");
+            getActivity().startActivity(intent);
+            call.resolve(result(true, "Abrindo configurações: " + section + "."));
         } catch (Exception error) {
-            return result(false, "Não consegui abrir essa tela de configurações.");
+            call.resolve(result(false, "Não consegui abrir essa tela de configurações."));
         }
     }
 
     private Intent packageIntent(String packageName) {
-        Intent launch = activity.getPackageManager().getLaunchIntentForPackage(packageName);
+        Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(packageName);
         if (launch == null) return null;
         launch.setComponent(new ComponentName(packageName, launch.getComponent().getClassName()));
         return launch;
@@ -147,8 +155,10 @@ public final class NEXAAndroidBridge {
             .trim();
     }
 
-    private String result(boolean success, String message) {
-        String safe = message.replace("\\", "\\\\").replace("\"", "\\\"");
-        return "{\"success\":" + success + ",\"message\":\"" + safe + "\"}";
+    private JSObject result(boolean success, String message) {
+        JSObject result = new JSObject();
+        result.put("success", success);
+        result.put("message", message);
+        return result;
     }
 }
