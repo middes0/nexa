@@ -2498,7 +2498,7 @@ async function handleAndroidNativeCommand(text) {
   }
 
   const volumeMatch = normalized.match(
-    /^(?:por favor\\s+)?(?:aumenta(?:r)?|sobe|suba|eleva(?:r)?|diminui(?:r)?|abaixa(?:r)?|baixa(?:r)?|reduza|reduz|silencia(?:r)?|coloca(?:r)?|define|ajusta(?:r)?)\\s+(?:o\\s+)?volume(?:\\s+(?:do\\s+)?(?:celular|telefone|som|midia))?(?:\\s+(?:para|em)\\s+(\\d{1,3})\\s*%)?$/ 
+    /^(?:por favor\\s+)?(?:aument(?:a|e|ar)|sobe|suba|eleva(?:r)?|dimin(?:ui|ua|uir)|abaix(?:a|e|ar)|baix(?:a|e|ar)|reduza|reduz|silencia(?:r)?|coloca(?:r)?|define|ajusta(?:r)?)\\s+(?:o\\s+)?volume(?:\\s+(?:do\\s+)?(?:celular|telefone|som|midia))?(?:\\s+(?:para|em)\\s+(\\d{1,3})\\s*%)?$/ 
   );
   if (volumeMatch) {
     if (!nativePlugin?.adjustVolume) {
@@ -2506,7 +2506,7 @@ async function handleAndroidNativeCommand(text) {
     }
     const command = normalized;
     let direction = "up";
-    if (/\\b(diminui|diminuir|abaixa|abaixar|baixa|baixar|reduza|reduz)\\b/.test(command)) direction = "down";
+    if (/\\b(dimin|abaix|baix|reduz)\\w*\\b/.test(command)) direction = "down";
     if (/\\b(silencia|silenciar)\\b/.test(command)) direction = "mute";
     if (/\\b(coloca|colocar|define|ajusta|ajustar)\\b/.test(command) && volumeMatch[1]) direction = "set";
     try {
