@@ -2492,7 +2492,8 @@ async function handleAndroidNativeCommand(text) {
       };
     } catch (error) {
       console.error("NEXA Android plugin diagnostic:", error);
-      return { handled: true, reply: "O plugin Android foi encontrado, mas falhou ao responder ao diagnóstico." };
+      const detail = error?.message ? String(error.message).slice(0, 240) : String(error || "Erro desconhecido.").slice(0, 240);
+      return { handled: true, reply: "Falha no diagnóstico nativo: " + detail };
     }
   }
 
@@ -2566,7 +2567,8 @@ async function handleAndroidNativeCommand(text) {
     return { handled: true, reply: result.message || (result.success ? "Abrindo aplicativo." : "Não consegui abrir esse aplicativo.") };
   } catch (error) {
     console.error("NEXA Android openApp:", error);
-    return { handled: true, reply: "Não consegui executar esse comando no Android." };
+    const detail = error?.message ? String(error.message).slice(0, 240) : String(error || "Erro desconhecido.").slice(0, 240);
+    return { handled: true, reply: "Falha ao executar comando Android: " + detail };
   }
 }
 
