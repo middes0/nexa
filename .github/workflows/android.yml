@@ -136,7 +136,10 @@ jobs:
           on_create = '''\n    @Override
               protected void onCreate(android.os.Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  getBridge().getWebView().addJavascriptInterface(new NEXAAndroidBridge(this), "NEXAAndroid");
+                  android.webkit.WebView nexaWebView = getBridge().getWebView();
+                  nexaWebView.addJavascriptInterface(new NEXAAndroidBridge(this), "NEXAAndroid");
+                  // JavascriptInterface fica visível ao JavaScript após o próximo carregamento da página.
+                  nexaWebView.post(() -> nexaWebView.reload());
                   requestNexaVoicePermissions();
               }
 
