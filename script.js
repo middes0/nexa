@@ -2468,16 +2468,16 @@ async function handleAndroidNativeCommand(text) {
   const normalized = String(text || "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/^\\s*nexa[,:]?\\s*/, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/^\s*nexa[,:]?\s*/, "")
     .trim();
 
   const settingsMatch = normalized.match(
-    /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\\s+(?:as?\\s+)?(?:configuracoes|ajustes)(?:\\s+(?:do|de|da)\\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
+    /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\s+(?:as?\s+)?(?:configuracoes|ajustes)(?:\s+(?:do|de|da)\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
   );
 
   const directSettingsMatch = normalized.match(
-    /^(?:abre|abrir|abra)\\s+(?:o\\s+)?(wifi|wi-fi|bluetooth)$/
+    /^(?:abre|abrir|abra)\s+(?:o\s+)?(wifi|wi-fi|bluetooth)$/
   );
 
   if (settingsMatch || directSettingsMatch) {
@@ -2495,13 +2495,13 @@ async function handleAndroidNativeCommand(text) {
   }
 
   const appMatch = normalized.match(
-    /^(?:abre|abrir|abra|inicia|iniciar|executa|execute)\\s+(?:(?:o|a)\\s+)?(?:(?:app|aplicativo)\\s+)?(.+)$/
+    /^(?:abre|abrir|abra|inicia|iniciar|executa|execute)\s+(?:(?:o|a)\s+)?(?:(?:app|aplicativo)\s+)?(.+)$/
   );
   if (!appMatch) return null;
 
   const requested = appMatch[1]
-    .replace(/^(?:app|aplicativo)\\s+(?:do|da|de)?\\s*/, "")
-    .replace(/^(?:o|a)\\s+/, "")
+    .replace(/^(?:app|aplicativo)\s+(?:do|da|de)?\s*/, "")
+    .replace(/^(?:o|a)\s+/, "")
     .trim();
 
   const aliases = {
