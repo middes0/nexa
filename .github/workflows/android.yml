@@ -270,6 +270,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
           script: |
             set -euo pipefail
             APK="android/app/build/outputs/apk/debug/app-debug.apk"
