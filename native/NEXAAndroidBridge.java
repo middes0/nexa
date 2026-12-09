@@ -1,6 +1,7 @@
 package com.nexa.assistant;
 
 import android.content.ComponentName;
+import android.media.AudioManager;
 import android.content.Intent;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -24,6 +25,39 @@ public final class NEXAAndroidBridge extends Plugin {
         result.put("version", 2);
         result.put("androidSdk", android.os.Build.VERSION.SDK_INT);
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void adjustVolume(PluginCall call) {
+        String direction = normalize(call.getString("direction", "up"));
+        AudioManager audio = (AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+        if (audio == null) {
+            call.resolve(result(false, "Controle de áudio indisponível."));
+            return;
+        }
+
+        try {
+            if ("up".equals(direction)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
+            } else if ("down".equals(direction)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+            } else if ("mute".equals(direction)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI);
+            } else if ("set".equals(direction)) {
+                int percent = Math.max(0, Math.min(100, call.getInt("percent", 50)));
+                int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                int target = Math.round(max * (percent / 100f));
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
+            } else {
+                call.resolve(result(false, "Comando de volume não reconhecido."));
+                return;
+            }
+            call.resolve(result(true, "Volume de mídia ajustado."));
+        } catch (SecurityException error) {
+            call.resolve(result(false, "O Android bloqueou a alteração do volume."));
+        } catch (Exception error) {
+            call.resolve(result(false, "Não consegui ajustar o volume."));
+        }
     }
 
     @PluginMethod
