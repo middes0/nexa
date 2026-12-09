@@ -2468,40 +2468,67 @@ async function handleAndroidNativeCommand(text) {
   const normalized = String(text || "")
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/^\s*nexa[,:]?\s*/, "")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/^\\s*nexa[,:]?\\s*/, "")
     .trim();
 
+  const nativePlugin = window.Capacitor?.Plugins?.NEXAAndroid;
+
+  if (/^(?:diagnostico|status)\\s+(?:do\\s+)?android$/.test(normalized)) {
+    if (!nativePlugin?.getStatus) {
+      return {
+        handled: true,
+        reply: "A ponte nativa da NEXA não foi carregada. Este APK ainda não reconheceu o plugin Android."
+      };
+    }
+
+    try {
+      const status = await nativePlugin.getStatus();
+      return {
+        handled: true,
+        reply: status?.available
+          ? "Diagnóstico concluído: plugin Android conectado. Versão " + status.version + ", Android SDK " + status.androidSdk + "."
+          : "O plugin Android respondeu, mas informou que não está disponível."
+      };
+    } catch (error) {
+      console.error("NEXA Android plugin diagnostic:", error);
+      return { handled: true, reply: "O plugin Android foi encontrado, mas falhou ao responder ao diagnóstico." };
+    }
+  }
+
   const settingsMatch = normalized.match(
-    /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\s+(?:as?\s+)?(?:configuracoes|ajustes)(?:\s+(?:do|de|da)\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
+    /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\\s+(?:as?\\s+)?(?:configuracoes|ajustes)(?:\\s+(?:do|de|da)\\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
   );
 
   const directSettingsMatch = normalized.match(
-    /^(?:abre|abrir|abra)\s+(?:o\s+)?(wifi|wi-fi|bluetooth)$/
+    /^(?:abre|abrir|abra)\\s+(?:o\\s+)?(wifi|wi-fi|bluetooth)$/
   );
 
   if (settingsMatch || directSettingsMatch) {
     const section = (settingsMatch && settingsMatch[1]) || (directSettingsMatch && directSettingsMatch[1]) || "general";
     const key = section === "wi-fi" ? "wifi" : section;
-    if (!window.NEXAAndroid?.openSettings) {
-      return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+
+    if (!nativePlugin?.openSettings) {
+      return { handled: true, reply: "O plugin de controle do Android não está disponível neste APK." };
     }
+
     try {
-      const result = JSON.parse(window.NEXAAndroid.openSettings(key));
+      const result = await nativePlugin.openSettings({ section: key });
       return { handled: true, reply: result.message || (result.success ? "Abrindo configurações." : "Não consegui abrir as configurações.") };
     } catch (error) {
+      console.error("NEXA Android openSettings:", error);
       return { handled: true, reply: "Não consegui acessar as configurações do Android." };
     }
   }
 
   const appMatch = normalized.match(
-    /^(?:abre|abrir|abra|inicia|iniciar|executa|execute)\s+(?:(?:o|a)\s+)?(?:(?:app|aplicativo)\s+)?(.+)$/
+    /^(?:abre|abrir|abra|inicia|iniciar|executa|execute)\\s+(?:(?:o|a)\\s+)?(?:(?:app|aplicativo)\\s+)?(.+)$/
   );
   if (!appMatch) return null;
 
   const requested = appMatch[1]
-    .replace(/^(?:app|aplicativo)\s+(?:do|da|de)?\s*/, "")
-    .replace(/^(?:o|a)\s+/, "")
+    .replace(/^(?:app|aplicativo)\\s+(?:do|da|de)?\\s*/, "")
+    .replace(/^(?:o|a)\\s+/, "")
     .trim();
 
   const aliases = {
@@ -2523,7 +2550,6 @@ async function handleAndroidNativeCommand(text) {
     "camera": "camera",
     "camera do celular": "camera",
     "telefone": "phone",
-    "telefone do celular": "phone",
     "ligacoes": "phone",
     "configuracoes": "settings",
     "configuracoes do celular": "settings"
@@ -2531,14 +2557,15 @@ async function handleAndroidNativeCommand(text) {
   const app = aliases[requested];
   if (!app) return null;
 
-  if (!window.NEXAAndroid?.openApp) {
-    return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+  if (!nativePlugin?.openApp) {
+    return { handled: true, reply: "O plugin de controle do Android não está disponível neste APK." };
   }
 
   try {
-    const result = JSON.parse(window.NEXAAndroid.openApp(app));
+    const result = await nativePlugin.openApp({ app });
     return { handled: true, reply: result.message || (result.success ? "Abrindo aplicativo." : "Não consegui abrir esse aplicativo.") };
   } catch (error) {
+    console.error("NEXA Android openApp:", error);
     return { handled: true, reply: "Não consegui executar esse comando no Android." };
   }
 }
