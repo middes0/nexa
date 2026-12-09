@@ -30,6 +30,17 @@ jobs:
         run: |
           mkdir -p www
           cp index.html style.css script.js automation.js www/
+          npx esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path('www/index.html')
+          html = page.read_text()
+          marker = '<script src="script.js'
+          if marker not in html:
+              raise SystemExit('Não encontrei o carregamento de script.js')
+          html = html.replace(marker, '<script src="native-bridge.js"></script>\n  ' + marker, 1)
+          page.write_text(html)
+          PY
 
       - name: Create Android project
         run: npx cap add android
