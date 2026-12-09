@@ -224,7 +224,7 @@ jobs:
               closing = text.rfind("}")
               if closing < 0:
                   raise SystemExit("Não encontrei o fechamento da MainActivity.java")
-              text = text[:closing] + on_create + "\\n" + text[closing:]
+              text = text[:closing] + on_create + "\n" + text[closing:]
 
           if "registerPlugin(NEXAAndroidBridge.class)" not in text:
               raise SystemExit("Plugin NEXAAndroid não foi registrado na MainActivity")
