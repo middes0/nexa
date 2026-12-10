@@ -2470,7 +2470,56 @@ async function handleAndroidNativeCommand(text) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/^\s*nexa[,:]?\s*/, "")
+    .replace(/[.!?。！？]+\s*$/, "")
     .trim();
+
+  const nativePlugin = window.NEXAAndroidPlugin || window.Capacitor?.Plugins?.NEXAAndroid;
+
+  if (/^(?:diagnostico|status)\s+(?:do\s+)?android$/.test(normalized)) {
+    if (!nativePlugin?.getStatus) {
+      return {
+        handled: true,
+        reply: "A ponte nativa da NEXA não foi carregada. Este APK ainda não reconheceu o plugin Android."
+      };
+    }
+
+    try {
+      const status = await nativePlugin.getStatus();
+      return {
+        handled: true,
+        reply: status?.available
+          ? "Diagnóstico concluído: plugin Android conectado. Versão " + status.version + ", Android SDK " + status.androidSdk + "."
+          : "O plugin Android respondeu, mas informou que não está disponível."
+      };
+    } catch (error) {
+      console.error("NEXA Android plugin diagnostic:", error);
+      const detail = error?.message ? String(error.message).slice(0, 240) : String(error || "Erro desconhecido.").slice(0, 240);
+      return { handled: true, reply: "Falha no diagnóstico nativo: " + detail };
+    }
+  }
+
+  const volumeMatch = normalized.match(
+    /^(?:por favor\s+)?(?:aument(?:a|e|ar)|sobe|suba|eleva(?:r)?|dimin(?:ui|ua|uir)|abaix(?:a|e|ar)|baix(?:a|e|ar)|reduza|reduz|silencia(?:r)?|coloca(?:r)?|define|ajusta(?:r)?)\s+(?:o\s+)?volume(?:\s+(?:do\s+)?(?:celular|telefone|som|midia))?(?:\s+(?:para|em)\s+(\d{1,3})\s*%)?$/ 
+  );
+  if (volumeMatch) {
+    if (!nativePlugin?.adjustVolume) {
+      return { handled: true, reply: "O controle de volume ainda não está disponível neste APK." };
+    }
+    const command = normalized;
+    let direction = "up";
+    if (/\b(dimin|abaix|baix|reduz)\w*\b/.test(command)) direction = "down";
+    if (/\b(silencia|silenciar)\b/.test(command)) direction = "mute";
+    if (/\b(coloca|colocar|define|ajusta|ajustar)\b/.test(command) && volumeMatch[1]) direction = "set";
+    try {
+      const args = { direction };
+      if (direction === "set") args.percent = Math.max(0, Math.min(100, Number(volumeMatch[1])));
+      const result = await nativePlugin.adjustVolume(args);
+      return { handled: true, reply: result.message || (result.success ? "Volume ajustado." : "Não consegui ajustar o volume.") };
+    } catch (error) {
+      console.error("NEXA Android adjustVolume:", error);
+      return { handled: true, reply: "Falha ao ajustar o volume do Android: " + (error?.message || "erro desconhecido") };
+    }
+  }
 
   const settingsMatch = normalized.match(
     /^(?:abre|abrir|abra|vai para|ir para|mostra|mostrar)\s+(?:as?\s+)?(?:configuracoes|ajustes)(?:\s+(?:do|de|da)\s+(wifi|wi-fi|bluetooth|tela|som|bateria|localizacao|aplicativos|notificacoes))?$/
@@ -2483,13 +2532,16 @@ async function handleAndroidNativeCommand(text) {
   if (settingsMatch || directSettingsMatch) {
     const section = (settingsMatch && settingsMatch[1]) || (directSettingsMatch && directSettingsMatch[1]) || "general";
     const key = section === "wi-fi" ? "wifi" : section;
-    if (!window.NEXAAndroid?.openSettings) {
-      return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+
+    if (!nativePlugin?.openSettings) {
+      return { handled: true, reply: "O plugin de controle do Android não está disponível neste APK." };
     }
+
     try {
-      const result = JSON.parse(window.NEXAAndroid.openSettings(key));
+      const result = await nativePlugin.openSettings({ section: key });
       return { handled: true, reply: result.message || (result.success ? "Abrindo configurações." : "Não consegui abrir as configurações.") };
     } catch (error) {
+      console.error("NEXA Android openSettings:", error);
       return { handled: true, reply: "Não consegui acessar as configurações do Android." };
     }
   }
@@ -2523,7 +2575,6 @@ async function handleAndroidNativeCommand(text) {
     "camera": "camera",
     "camera do celular": "camera",
     "telefone": "phone",
-    "telefone do celular": "phone",
     "ligacoes": "phone",
     "configuracoes": "settings",
     "configuracoes do celular": "settings"
@@ -2531,15 +2582,17 @@ async function handleAndroidNativeCommand(text) {
   const app = aliases[requested];
   if (!app) return null;
 
-  if (!window.NEXAAndroid?.openApp) {
-    return { handled: true, reply: "O controle do Android está disponível no APK da NEXA, não nesta versão web." };
+  if (!nativePlugin?.openApp) {
+    return { handled: true, reply: "O plugin de controle do Android não está disponível neste APK." };
   }
 
   try {
-    const result = JSON.parse(window.NEXAAndroid.openApp(app));
+    const result = await nativePlugin.openApp({ app });
     return { handled: true, reply: result.message || (result.success ? "Abrindo aplicativo." : "Não consegui abrir esse aplicativo.") };
   } catch (error) {
-    return { handled: true, reply: "Não consegui executar esse comando no Android." };
+    console.error("NEXA Android openApp:", error);
+    const detail = error?.message ? String(error.message).slice(0, 240) : String(error || "Erro desconhecido.").slice(0, 240);
+    return { handled: true, reply: "Falha ao executar comando Android: " + detail };
   }
 }
 
