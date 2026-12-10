@@ -184,7 +184,7 @@ async function weather(query){
 function selectLayer(name){
  if(!layers[name])return;const info=layers[name];if(!info.available){toast(info.label+": fonte de dados ainda não conectada.");status("A camada "+info.label.toLowerCase()+" ainda precisa de uma fonte de dados.");return;}
  root.querySelectorAll(".gev-layer").forEach(b=>b.classList.toggle("active",b.dataset.layer===name));
- if(name==="earthquakes"){clearInterval(satelliteTimer);satelliteTimer=null;if(globe)globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderEarthquakePanel();status("Camada de terremotos ativa. "+quakes.length+" eventos recebidos do USGS.");}
+ if(name==="earthquakes"){clearInterval(satelliteTimer);satelliteTimer=null;if(globe){globe.particlesData([]);globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));}renderEarthquakePanel();status("Camada de terremotos ativa. "+quakes.length+" eventos recebidos do USGS.");}
  if(name==="weather"){clearInterval(satelliteTimer);satelliteTimer=null;status("Camada climática disponível por consulta de cidade.");root.querySelector("#gevSearch").focus();}
  if(name==="satellites")activateSatellites();
 }
