@@ -624,7 +624,10 @@ function selectContextualMemories(memories, messages) {
     "eu","voce","voces","meu","minha","meus","minhas","isso","essa","esse",
     "aquela","aquele","aquilo","como","qual","quais","quem","onde","quando",
     "porque","mais","menos","muito","muita","pouco","pouca","sobre","fazer",
-    "faz","ser","ter","tem","foi","vai","agora","ainda","ja","sim","nao"
+    "faz","ser","ter","tem","foi","vai","agora","ainda","ja","sim","nao",
+    "projeto","projetos","aplicativo","aplicativos","desenvolvimento","sistema",
+    "sistemas","estudo","estudos","curso","cursos","trabalho","trabalhos",
+    "objetivo","objetivos","programacao","programacao"
   ]);
 
   function normalizeText(value) {
@@ -703,8 +706,10 @@ function selectContextualMemories(memories, messages) {
   });
 
   return ranked
+    // A categoria sozinha nunca autoriza recuperar uma memoria.
+    // Exige ao menos um termo de assunto em comum para evitar misturar projetos.
     .filter(function(item) {
-      return item.overlap > 0 || item.categoryMatch;
+      return item.overlap > 0;
     })
     .sort(function(a, b) {
       return b.score - a.score || a.index - b.index;
