@@ -186,7 +186,7 @@ async function activateWeather(){
   const coords=[];for(const lat of [-70,-50,-30,-10,10,30,50,70])for(const lng of [-160,-120,-80,-40,0,40,80,120])coords.push([lat,lng]);
   const url=WEATHER_API+"?latitude="+coords.map(p=>p[0]).join(",")+"&longitude="+coords.map(p=>p[1]).join(",")+"&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&timezone=UTC";
   const r=await fetch(url);if(!r.ok)throw new Error("Open-Meteo HTTP "+r.status);
-  const d=await r.json(),rows=Array.isArray(d)?d:[d],points=rows.map((v,i)=>{const c=v.current||{},t=Number(c.temperature_2m);return{lat:coords[i][0],lng:coords[i][1],alt:.0015,radius:.78,color:t>=30?"#ff654f":t>=20?"#ffb45f":t>=10?"#7fd6b2":t>=0?"#62b7ef":"#a5a5ff",temperature:t,humidity:c.relative_humidity_2m,rain:c.precipitation};}).filter(p=>Number.isFinite(p.temperature));
+  const d=await r.json(),rows=Array.isArray(d)?d:[d],points=rows.map((v,i)=>{const c=v.current||{},t=Number(c.temperature_2m);return{lat:coords[i][0],lng:coords[i][1],alt:.0005,radius:.78,color:t>=30?"#ff654f":t>=20?"#ffb45f":t>=10?"#7fd6b2":t>=0?"#62b7ef":"#a5a5ff",temperature:t,humidity:c.relative_humidity_2m,rain:c.precipitation};}).filter(p=>Number.isFinite(p.temperature));
   globe.pointsData(points).pointLabel(p=>"Temperatura "+p.temperature+"°C · Umidade "+p.humidity+"% · Chuva "+p.rain+" mm");
   const avg=points.length?(points.reduce((a,p)=>a+p.temperature,0)/points.length).toFixed(1)+"°C":"—";
   updateLayerPanel("PONTOS METEOROLÓGICOS","Grade global · até 64 regiões",points.length,"TEMPERATURA MÉDIA",avg,"OPEN-METEO","https://open-meteo.com/",points.map(p=>({badge:Math.round(p.temperature)+"°",title:"Região "+p.lat+"°, "+p.lng+"°",detail:"Umidade "+p.humidity+"% · chuva "+p.rain+" mm"})));
@@ -216,7 +216,7 @@ function activateShips(){
    if(m.type==="error"){status("AIS: "+(m.message||"assinatura recusada."));return;}
    if(m.type!=="event"||!Number.isFinite(Number(m.lat))||!Number.isFinite(Number(m.lon)))return;
    shipVessels.set(String(m.mmsi),{lat:Number(m.lat),lng:Number(m.lon),name:m.name||"MMSI "+m.mmsi,speed:m.speed_over_ground,course:m.course_over_ground});
-   const list=Array.from(shipVessels.values()).slice(-1000),points=list.map(v=>({lat:v.lat,lng:v.lng,alt:.0015,radius:.72,color:"#f4c46a",name:v.name,speed:v.speed,course:v.course}));
+   const list=Array.from(shipVessels.values()).slice(-1000),points=list.map(v=>({lat:v.lat,lng:v.lng,alt:.0005,radius:.72,color:"#f4c46a",name:v.name,speed:v.speed,course:v.course}));
    globe.pointsData(points).pointLabel(p=>p.name+(p.speed!=null?" · "+p.speed+" kn":""));
    updateLayerPanel("EMBARCAÇÕES DETECTADAS","Posições AIS recebidas",list.length,"NAVIOS NA REGIÃO",list.length,"OPEN WATERS AIS","https://openwaters.io/api/ais/",list.map(v=>({badge:"▰",title:v.name,detail:v.speed!=null?"Velocidade "+v.speed+" nós":"Posição AIS recebida"})));
    status(list.length+" embarcações recebidas pelo fluxo AIS.");
@@ -239,7 +239,7 @@ async function activateFires(){
   const r=await fetch(FIRES_API+"?category=wildfires&status=open&days=30&limit=500",{cache:"no-store"});
   if(!r.ok)throw new Error("NASA EONET HTTP "+r.status);
   const d=await r.json(),events=d.events||[],points=[];
-  events.forEach(ev=>{const g=Array.isArray(ev.geometry)?ev.geometry[ev.geometry.length-1]:null,p=wildfirePoint(g);if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))points.push({lat:p.lat,lng:p.lng,alt:.0015,radius:.88,color:"#ff704d",name:ev.title||ev.id,date:g.date});});
+  events.forEach(ev=>{const g=Array.isArray(ev.geometry)?ev.geometry[ev.geometry.length-1]:null,p=wildfirePoint(g);if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))points.push({lat:p.lat,lng:p.lng,alt:.0005,radius:.88,color:"#ff704d",name:ev.title||ev.id,date:g.date});});
   globe.pointsData(points).pointLabel(p=>p.name+(p.date?" · "+new Date(p.date).toLocaleDateString("pt-BR"):""));
   updateLayerPanel("EVENTOS DE INCÊNDIO","Eventos abertos · 30 dias",points.length,"EVENTOS ATIVOS",points.length,"NASA EONET","https://eonet.gsfc.nasa.gov/",events.map(ev=>({badge:"♨",title:ev.title||ev.id,detail:"Evento aberto · "+(ev.categories||[]).map(x=>x.title).join(", ")})));
   status(points.length+" eventos de incêndio recebidos da NASA EONET. Atualização a cada 15 minutos.");
@@ -256,7 +256,7 @@ async function refresh(showToast){
  try{
   const r=await fetch(USGS,{cache:"no-store"});if(!r.ok)throw new Error("USGS HTTP "+r.status);const data=await r.json();
   quakes=(data.features||[]).filter(q=>q.geometry&&q.geometry.coordinates&&Number.isFinite(Number(q.properties&&q.properties.mag))).sort((a,b)=>(b.properties.time||0)-(a.properties.time||0));
-  if(activeLayer==="earthquakes"){if(globe&&typeof globe.pointsData==="function")globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.0015+Math.min(m,7)*.001,radius:.3+Math.min(m,7)*.055,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderFeed();root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}if(showToast)toast("Feed sísmico atualizado.");
+  if(activeLayer==="earthquakes"){if(globe&&typeof globe.pointsData==="function")globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.0005+Math.min(m,7)*.001,radius:.3+Math.min(m,7)*.055,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderFeed();root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}if(showToast)toast("Feed sísmico atualizado.");
  }catch(err){feed.innerHTML='<div class="gev-empty">Não foi possível carregar o feed do USGS. Tente atualizar.</div>';root.querySelector("#gevUpdated").textContent="FALHA NA CONEXÃO";if(showToast)toast("Falha ao atualizar o feed.");console.error("God Eyes USGS:",err);}
 }
 function focusQuake(i){const q=quakes[i];if(!q||!globe)return;const c=q.geometry.coordinates;globe.pointOfView({lat:c[1],lng:c[0],altitude:.75},1200);status("Foco em evento sísmico: "+(q.properties.place||"local não informado")+".");}
