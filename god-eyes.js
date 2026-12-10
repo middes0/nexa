@@ -53,7 +53,7 @@ function propagateSatellites(){
  if(!globe||!satellites.length||!window.satellite)return;
  const api=window.satellite,now=new Date(),gmst=api.gstime(now),points=[];
  satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),radius:.22,name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
- globe.pointsData(points).pointLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km");
+ globe.pointsData([]).particlesData([{particles:points}]).particlesList("particles").particleLat("lat").particleLng("lng").particleAltitude("alt").particleLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km").particlesSize(1.8).particlesSizeAttenuation(false).particlesColor("#b99cff");
 }
 function renderSatellitePanel(cached){
  root.querySelector(".gev-stat-grid .gev-stat:first-child span").textContent="SATÉLITES RASTREADOS";
