@@ -197,7 +197,7 @@ async function handleCommand(raw){
  if(/\b(clima|tempo)\b/.test(n)&&/\b(mostrar|consultar|ver|como esta|qual esta)\b/.test(n)){const m=text.match(/\b(?:em|de|na|no)\s+(.+)$/i);selectLayer("weather");return{handled:true,reply:await weather(m?m[1].trim():"")};}
  if(/\b(aeronaves|avioes)\b/.test(n))return{handled:true,reply:"A camada de aeronaves está prevista, mas ainda não possui uma fonte de dados conectada."};
  if(/\b(embarcacoes|navios)\b/.test(n))return{handled:true,reply:"A camada de embarcações está prevista, mas ainda não possui uma fonte de dados conectada."};
- if(/\b(satelites)\b/.test(n))return{handled:true,reply:"A camada de satélites está prevista, mas ainda não possui uma fonte de dados conectada."};
+ if(/\b(satelites)\b/.test(n)){selectLayer("satellites");return{handled:true,reply:"Ativando a camada de satélites. Os elementos orbitais vêm do catálogo público da CelesTrak e as posições são calculadas no navegador com SGP4."};}
  if(/\b(incendios|queimadas)\b/.test(n))return{handled:true,reply:"A camada de incêndios está prevista, mas ainda não possui uma fonte de dados conectada."};
  if(/\b(localizar|foque|focar|centralizar)\b/.test(n)){const q=text.replace(/.*?\b(?:localizar|foque|focar|centralizar)\b/i,"").trim();if(q){root.querySelector("#gevSearch").value=q;await searchLocation();return{handled:true,reply:"Localização pesquisada: "+q+"."};}}
  if(/\b(atualizar|recarregar)\b/.test(n)){await refresh(true);return{handled:true,reply:"Solicitei a atualização dos dados sísmicos."};}
