@@ -53,10 +53,31 @@ async function getStationElements(){
  return{elements:parseThreeLineElements(raw),cached:false};
 }
 function propagateSatellites(){
- if(!globe||!satellites.length||!window.satellite)return;
+ if(!globe||!satellites.length||!window.satellite||activeLayer!=="satellites")return;
  const api=window.satellite,now=new Date(),gmst=api.gstime(now),points=[];
- satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
- globe.pointsData(points).pointLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km");
+ satellites.forEach(item=>{
+  try{
+   const pv=api.propagate(item.satrec,now);
+   if(!pv||!pv.position||!Number.isFinite(pv.position.x)||!Number.isFinite(pv.position.y)||!Number.isFinite(pv.position.z))return;
+   const geo=api.eciToGeodetic(pv.position,gmst);
+   const lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=Number(geo.height);
+   if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height)||height<0)return;
+   points.push({
+    lat,lng,
+    alt:Math.max(.008,Math.min(.18,height/6371)),
+    radius:1.05,
+    name:item.name,
+    altitude:Math.round(height),
+    color:"#c7a5ff"
+   });
+  }catch(e){console.warn("God Eyes: falha ao calcular órbita de",item.name,e);}
+ });
+ globe.pointsData(points)
+  .pointLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km");
+ if(root&&activeLayer==="satellites"){
+  root.querySelector("#gevQuakeCount").textContent=String(points.length);
+  root.querySelector("#gevUpdated").textContent="POSIÇÕES "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+ }
 }
 function renderSatellitePanel(cached){
  root.querySelector(".gev-stat-grid .gev-stat:first-child span").textContent="SATÉLITES RASTREADOS";
