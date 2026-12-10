@@ -2660,6 +2660,26 @@ composer.addEventListener(
       return;
     }
 
+    if (window.NEXAGodEyes?.handleCommand) {
+      try {
+        const godEyesCommand = await window.NEXAGodEyes.handleCommand(text);
+        if (godEyesCommand?.handled) {
+          if (godEyesCommand.reply) addMessage(godEyesCommand.reply, "nexa");
+          saveActiveConversation();
+          sendButton.disabled = false;
+          micButton.disabled = false;
+          newChatButton.disabled = false;
+          modeButton.disabled = false;
+          wakeCommandMode = false;
+          scheduleWakeRestart();
+          input.focus();
+          return;
+        }
+      } catch (godEyesError) {
+        console.error("NEXA God Eyes error:", godEyesError);
+      }
+    }
+
     const androidCommand = await handleAndroidNativeCommand(text);
     if (androidCommand?.handled) {
       addMessage(androidCommand.reply, "nexa");
