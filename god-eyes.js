@@ -52,8 +52,8 @@ async function getStationElements(){
 function propagateSatellites(){
  if(!globe||!satellites.length||!window.satellite)return;
  const api=window.satellite,now=new Date(),gmst=api.gstime(now),points=[];
- satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
- globe.pointsData(points).pointLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km");
+ satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),radius:.22,name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
+ globe.pointsData([]).particlesData([{particles:points}]).particlesList("particles").particleLat("lat").particleLng("lng").particleAltitude("alt").particleLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km").particlesSize(1.8).particlesSizeAttenuation(false).particlesColor("#b99cff");
 }
 function renderSatellitePanel(cached){
  root.querySelector(".gev-stat-grid .gev-stat:first-child span").textContent="SATÉLITES RASTREADOS";
@@ -184,8 +184,8 @@ async function weather(query){
 function selectLayer(name){
  if(!layers[name])return;const info=layers[name];if(!info.available){toast(info.label+": fonte de dados ainda não conectada.");status("A camada "+info.label.toLowerCase()+" ainda precisa de uma fonte de dados.");return;}
  root.querySelectorAll(".gev-layer").forEach(b=>b.classList.toggle("active",b.dataset.layer===name));
- if(name==="earthquakes"){clearInterval(satelliteTimer);satelliteTimer=null;if(globe)globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderEarthquakePanel();status("Camada de terremotos ativa. "+quakes.length+" eventos recebidos do USGS.");}
- if(name==="weather"){clearInterval(satelliteTimer);satelliteTimer=null;status("Camada climática disponível por consulta de cidade.");root.querySelector("#gevSearch").focus();}
+ if(name==="earthquakes"){clearInterval(satelliteTimer);satelliteTimer=null;if(globe){globe.particlesData([]);globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));}renderEarthquakePanel();status("Camada de terremotos ativa. "+quakes.length+" eventos recebidos do USGS.");}
+ if(name==="weather"){clearInterval(satelliteTimer);satelliteTimer=null;if(globe){globe.pointsData([]);globe.particlesData([]);}status("Camada climática disponível por consulta de cidade.");root.querySelector("#gevSearch").focus();}
  if(name==="satellites")activateSatellites();
 }
 async function handleCommand(raw){
