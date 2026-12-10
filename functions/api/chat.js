@@ -1665,6 +1665,49 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
     throw lastError || new Error("Nenhum modelo do agente respondeu.");
   }
 
+  function requiresFinalReview() {
+    const userText = (messages || [])
+      .filter(message => message && message.role !== "assistant" && message.role !== "model")
+      .map(message => String(message.content || ""))
+      .join("\n")
+      .toLowerCase();
+
+    // Revisão extra em tarefas com ferramentas, várias exigências ou maior complexidade.
+    return toolCallsExecuted > 0 ||
+      userText.length > 420 ||
+      /\b(passos|etapas|planeje|planejamento|compare|comparacao|analis[ea]|investigue|corrija|depure|implemente|desenvolva|estruture|relatorio|resuma|pesquise|pesquisa|vantagens|desvantagens|prós|contras)\b/.test(userText) ||
+      /\b( e também | além disso | ao mesmo tempo | primeiro .* depois | por fim )\b/.test(userText);
+  }
+
+  async function reviewFinalAnswer(draft) {
+    if (!draft || !requiresFinalReview()) return draft;
+
+    conversation.push({
+      role: "assistant",
+      content: draft
+    });
+    conversation.push({
+      role: "user",
+      content:
+        "Faça agora uma revisão independente da resposta imediatamente anterior antes de entregá-la. " +
+        "Confira se ela atende ao pedido completo, respeita o histórico e as restrições, usa corretamente os resultados das ferramentas, " +
+        "não contém erros de cálculo, contradições, afirmações sem suporte ou ações alegadas sem confirmação. " +
+        "Se encontrar um problema material, corrija-o. Não invente fatos nem acrescente conteúdo desnecessário. " +
+        "Se a resposta estiver correta, mantenha-a. Retorne somente a resposta final completa, em português brasileiro, sem explicar a revisão."
+    });
+
+    try {
+      const reviewed = await requestModel(false);
+      const revisedText = typeof reviewed.content === "string"
+        ? reviewed.content.trim()
+        : "";
+      return revisedText || draft;
+    } catch (error) {
+      console.warn("NEXA: revisão final indisponível; mantendo a resposta original.", error);
+      return draft;
+    }
+  }
+
   let toolCallsExecuted = 0;
   for (let round = 0; round < 4; round++) {
     const assistantMessage = await requestModel(true);
@@ -1677,8 +1720,9 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
         ? assistantMessage.content.trim()
         : "";
       if (!answer) throw new Error("O agente central terminou sem uma resposta.");
+      const finalAnswer = await reviewFinalAnswer(answer);
       return {
-        text: removeUnverifiedWebLinks(answer, toolContext.sources),
+        text: removeUnverifiedWebLinks(finalAnswer, toolContext.sources),
         sources: toolContext.sources.filter((source, index, list) =>
           source?.url && list.findIndex(item => item?.url === source.url) === index
         ).slice(0, 8),
@@ -1729,9 +1773,10 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
     ? finalMessage.content.trim()
     : "";
   if (!finalText) throw new Error("O agente atingiu o limite de etapas sem concluir a resposta.");
+  const reviewedFinalText = await reviewFinalAnswer(finalText);
 
   return {
-    text: removeUnverifiedWebLinks(finalText, toolContext.sources),
+    text: removeUnverifiedWebLinks(reviewedFinalText, toolContext.sources),
     sources: toolContext.sources.filter((source, index, list) =>
       source?.url && list.findIndex(item => item?.url === source.url) === index
     ).slice(0, 8),
