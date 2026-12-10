@@ -206,7 +206,7 @@ function activateShips(){
  const c=currentGlobeCenter(),lat1=Math.max(-85,c.lat-4),lat2=Math.min(85,c.lat+4),lon1=c.lng-4,lon2=c.lng+4;
  status("Conectando ao fluxo AIS público de embarcações…");
  try{
-  shipSocket=new WebSocket("wss://ais.openwaters.io/v1/stream");
+  shipSocket=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/ais");
   shipSocket.onopen=()=>{shipSocket.send(JSON.stringify({type:"subscribe",bbox:[[lat1,lon1,lat2,lon2]],snapshot:true}));status("Fluxo AIS conectado. Aguardando posições de embarcações.");};
   shipSocket.onmessage=e=>{
    let m;try{m=JSON.parse(e.data);}catch(_){return;}
