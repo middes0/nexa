@@ -37,15 +37,15 @@ function loadSatelliteLibrary(){
  return satellitePromise;
 }
 function parseThreeLineElements(raw){
- const lines=String(raw||"").split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean),out=[];
- for(let i=0;i<lines.length-2;i++){if(lines[i+1].startsWith("1 ")&&lines[i+2].startsWith("2 ")){out.push({name:lines[i].replace(/^0\\s*/,"").trim()||"Satélite",line1:lines[i+1],line2:lines[i+2]});i+=2;}}
+ const lines=String(raw||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean),out=[];
+ for(let i=0;i<lines.length-2;i++){if(lines[i+1].startsWith("1 ")&&lines[i+2].startsWith("2 ")){out.push({name:lines[i].replace(/^0\s*/,"").trim()||"Satélite",line1:lines[i+1],line2:lines[i+2]});i+=2;}}
  return out;
 }
 async function getStationElements(){
  const key="nexaGodEyesStationsV1",now=Date.now();
  try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved&&saved.text&&now-saved.time<7200000)return{elements:parseThreeLineElements(saved.text),cached:true};}catch(e){}
  const response=await fetch(SAT_DATA,{cache:"no-store"});if(!response.ok)throw new Error("CelesTrak HTTP "+response.status+". A fonte pode estar limitando consultas; não vou repetir a requisição.");
- const raw=await response.text();if(!raw.includes("\\n1 ")&&!raw.startsWith("1 "))throw new Error("A fonte orbital retornou um formato inesperado.");
+ const raw=await response.text();if(!raw.includes("\n1 ")&&!raw.startsWith("1 "))throw new Error("A fonte orbital retornou um formato inesperado.");
  try{localStorage.setItem(key,JSON.stringify({time:now,text:raw}));}catch(e){}
  return{elements:parseThreeLineElements(raw),cached:false};
 }
