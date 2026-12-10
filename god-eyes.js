@@ -52,7 +52,7 @@ async function getStationElements(){
 function propagateSatellites(){
  if(!globe||!satellites.length||!window.satellite)return;
  const api=window.satellite,now=new Date(),gmst=api.gstime(now),points=[];
- satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
+ satellites.forEach(item=>{try{const pv=api.propagate(item.satrec,now);if(!pv||!pv.position)return;const geo=api.eciToGeodetic(pv.position,gmst),lat=api.degreesLat(geo.latitude),lng=api.degreesLong(geo.longitude),height=geo.height;if(!Number.isFinite(lat)||!Number.isFinite(lng)||!Number.isFinite(height))return;points.push({lat,lng,alt:Math.max(.006,height/6371),radius:.22,name:item.name,altitude:Math.round(height),color:"#b99cff"});}catch(e){}});
  globe.pointsData(points).pointLabel(p=>p.name+" · "+p.altitude.toLocaleString("pt-BR")+" km");
 }
 function renderSatellitePanel(cached){
