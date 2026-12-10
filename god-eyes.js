@@ -9,7 +9,7 @@ const WEATHER_API="https://api.open-meteo.com/v1/forecast";
 const FIRES_API="https://eonet.gsfc.nasa.gov/api/v3/events";
 const SAT_CDNS=["https://cdn.jsdelivr.net/npm/satellite.js@6.0.1/dist/satellite.min.js","https://unpkg.com/satellite.js@6.0.1/dist/satellite.min.js"];
 const CDNS=["https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js","https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"];
-let root=null, globe=null, quakes=[], active=false, timer=null, libraryPromise=null, satellitePromise=null, satellites=[], satelliteTimer=null, activeLayer="earthquakes", layerTimer=null, shipSocket=null, shipVessels=new Map();
+let root=null, globe=null, quakes=[], active=false, timer=null, libraryPromise=null, satellitePromise=null, satellites=[], satelliteTimer=null, activeLayer="earthquakes", layerTimer=null, shipSocket=null, shipVessels=new Map(), weatherCity="";
 const layers={earthquakes:{label:"Terremotos",available:true},weather:{label:"Clima",available:true},aircraft:{label:"Aeronaves",available:true},ships:{label:"Embarcações",available:true},satellites:{label:"Satélites",available:true},fires:{label:"Incêndios",available:true}};
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function loadLibrary(){
@@ -143,8 +143,10 @@ function initGlobe(){
   .globeImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg")
   .bumpImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png")
   .showAtmosphere(true).atmosphereColor("#4da6ff").atmosphereAltitude(.19)
-  .pointsData([]).pointLat("lat").pointLng("lng").pointAltitude("alt")
-  .pointRadius("radius").pointColor("color").pointResolution(12)
+  .pointsData([]).pointLat("lat").pointLng("lng")
+  .pointAltitude(p=>Number.isFinite(Number(p.alt))?Number(p.alt):.0015)
+  .pointRadius(p=>Number.isFinite(Number(p.radius))?Number(p.radius):.65)
+  .pointColor(p=>p.color||"#5bc8ff").pointResolution(16).pointsTransitionDuration(650)
   .onPointClick(p=>{if(p&&p.properties)focusQuakeById(p.properties.id);});
  const controls=globe.controls();
  if(controls){controls.autoRotate=true;controls.autoRotateSpeed=.32;controls.enableDamping=true;controls.minDistance=115;controls.maxDistance=520;}
@@ -178,12 +180,13 @@ function updateLayerPanel(title,subtitle,count,statLabel,statValue,source,url,it
  root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
 async function activateWeather(){
+ if(weatherCity){await weather(weatherCity);return;}
  status("Consultando condições meteorológicas em uma grade global…");
  try{
   const coords=[];for(const lat of [-70,-50,-30,-10,10,30,50,70])for(const lng of [-160,-120,-80,-40,0,40,80,120])coords.push([lat,lng]);
   const url=WEATHER_API+"?latitude="+coords.map(p=>p[0]).join(",")+"&longitude="+coords.map(p=>p[1]).join(",")+"&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&timezone=UTC";
   const r=await fetch(url);if(!r.ok)throw new Error("Open-Meteo HTTP "+r.status);
-  const d=await r.json(),rows=Array.isArray(d)?d:[d],points=rows.map((v,i)=>{const c=v.current||{},t=Number(c.temperature_2m);return{lat:coords[i][0],lng:coords[i][1],alt:.012,radius:.38,color:t>=30?"#ff654f":t>=20?"#ffb45f":t>=10?"#7fd6b2":t>=0?"#62b7ef":"#a5a5ff",temperature:t,humidity:c.relative_humidity_2m,rain:c.precipitation};}).filter(p=>Number.isFinite(p.temperature));
+  const d=await r.json(),rows=Array.isArray(d)?d:[d],points=rows.map((v,i)=>{const c=v.current||{},t=Number(c.temperature_2m);return{lat:coords[i][0],lng:coords[i][1],alt:.0015,radius:.78,color:t>=30?"#ff654f":t>=20?"#ffb45f":t>=10?"#7fd6b2":t>=0?"#62b7ef":"#a5a5ff",temperature:t,humidity:c.relative_humidity_2m,rain:c.precipitation};}).filter(p=>Number.isFinite(p.temperature));
   globe.pointsData(points).pointLabel(p=>"Temperatura "+p.temperature+"°C · Umidade "+p.humidity+"% · Chuva "+p.rain+" mm");
   const avg=points.length?(points.reduce((a,p)=>a+p.temperature,0)/points.length).toFixed(1)+"°C":"—";
   updateLayerPanel("PONTOS METEOROLÓGICOS","Grade global · até 64 regiões",points.length,"TEMPERATURA MÉDIA",avg,"OPEN-METEO","https://open-meteo.com/",points.map(p=>({badge:Math.round(p.temperature)+"°",title:"Região "+p.lat+"°, "+p.lng+"°",detail:"Umidade "+p.humidity+"% · chuva "+p.rain+" mm"})));
@@ -196,7 +199,7 @@ async function activateAircraft(){
   const r=await fetch(AIRCRAFT_API+"/lat/"+c.lat.toFixed(3)+"/lon/"+c.lng.toFixed(3)+"/dist/250",{cache:"no-store"});
   if(!r.ok)throw new Error("ADSB.lol HTTP "+r.status);
   const d=await r.json(),rows=(d.ac||[]).filter(a=>Number.isFinite(Number(a.lat))&&Number.isFinite(Number(a.lon)));
-  const points=rows.map(a=>({lat:Number(a.lat),lng:Number(a.lon),alt:Math.max(.008,Math.min(1.2,(Number(a.alt_baro)||0)*.000003048)),radius:.2,color:"#5bc8ff",flight:a.flight||a.hex,hex:a.hex,altitude:a.alt_baro,speed:a.gs,track:a.track}));
+  const points=rows.map(a=>({lat:Number(a.lat),lng:Number(a.lon),alt:Math.max(.0015,Math.min(.08,Math.max(0,Number(a.alt_baro)||0)*.00000004784)),radius:.58,color:"#5bc8ff",flight:a.flight||a.hex,hex:a.hex,altitude:a.alt_baro,speed:a.gs,track:a.track}));
   globe.pointsData(points).pointLabel(p=>(p.flight||p.hex)+" · "+(p.altitude||"—")+" ft · "+(p.speed||"—")+" kt");
   updateLayerPanel("AERONAVES DETECTADAS","Raio de 250 milhas náuticas",rows.length,"ALTITUDE MÁXIMA",rows.length?Math.round(Math.max(...rows.map(a=>Number(a.alt_baro)||0))*0.3048)+" m":"—","ADSB.LOL","https://www.adsb.lol/",rows.map(a=>({badge:"✈",title:a.flight||a.hex||"Aeronave",detail:(a.t||"Tipo não informado")+" · "+(a.alt_baro||"—")+" ft · "+(a.gs||"—")+" kt"})));
   status(rows.length+" aeronaves recebidas nesta região. Atualização a cada 5 minutos.");
@@ -213,7 +216,7 @@ function activateShips(){
    if(m.type==="error"){status("AIS: "+(m.message||"assinatura recusada."));return;}
    if(m.type!=="event"||!Number.isFinite(Number(m.lat))||!Number.isFinite(Number(m.lon)))return;
    shipVessels.set(String(m.mmsi),{lat:Number(m.lat),lng:Number(m.lon),name:m.name||"MMSI "+m.mmsi,speed:m.speed_over_ground,course:m.course_over_ground});
-   const list=Array.from(shipVessels.values()).slice(-1000),points=list.map(v=>({lat:v.lat,lng:v.lng,alt:.01,radius:.22,color:"#f4c46a",name:v.name,speed:v.speed,course:v.course}));
+   const list=Array.from(shipVessels.values()).slice(-1000),points=list.map(v=>({lat:v.lat,lng:v.lng,alt:.0015,radius:.72,color:"#f4c46a",name:v.name,speed:v.speed,course:v.course}));
    globe.pointsData(points).pointLabel(p=>p.name+(p.speed!=null?" · "+p.speed+" kn":""));
    updateLayerPanel("EMBARCAÇÕES DETECTADAS","Posições AIS recebidas",list.length,"NAVIOS NA REGIÃO",list.length,"OPEN WATERS AIS","https://openwaters.io/api/ais/",list.map(v=>({badge:"▰",title:v.name,detail:v.speed!=null?"Velocidade "+v.speed+" nós":"Posição AIS recebida"})));
    status(list.length+" embarcações recebidas pelo fluxo AIS.");
@@ -236,7 +239,7 @@ async function activateFires(){
   const r=await fetch(FIRES_API+"?category=wildfires&status=open&days=30&limit=500",{cache:"no-store"});
   if(!r.ok)throw new Error("NASA EONET HTTP "+r.status);
   const d=await r.json(),events=d.events||[],points=[];
-  events.forEach(ev=>{const g=Array.isArray(ev.geometry)?ev.geometry[ev.geometry.length-1]:null,p=wildfirePoint(g);if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))points.push({lat:p.lat,lng:p.lng,alt:.012,radius:.34,color:"#ff704d",name:ev.title||ev.id,date:g.date});});
+  events.forEach(ev=>{const g=Array.isArray(ev.geometry)?ev.geometry[ev.geometry.length-1]:null,p=wildfirePoint(g);if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))points.push({lat:p.lat,lng:p.lng,alt:.0015,radius:.88,color:"#ff704d",name:ev.title||ev.id,date:g.date});});
   globe.pointsData(points).pointLabel(p=>p.name+(p.date?" · "+new Date(p.date).toLocaleDateString("pt-BR"):""));
   updateLayerPanel("EVENTOS DE INCÊNDIO","Eventos abertos · 30 dias",points.length,"EVENTOS ATIVOS",points.length,"NASA EONET","https://eonet.gsfc.nasa.gov/",events.map(ev=>({badge:"♨",title:ev.title||ev.id,detail:"Evento aberto · "+(ev.categories||[]).map(x=>x.title).join(", ")})));
   status(points.length+" eventos de incêndio recebidos da NASA EONET. Atualização a cada 15 minutos.");
@@ -253,7 +256,7 @@ async function refresh(showToast){
  try{
   const r=await fetch(USGS,{cache:"no-store"});if(!r.ok)throw new Error("USGS HTTP "+r.status);const data=await r.json();
   quakes=(data.features||[]).filter(q=>q.geometry&&q.geometry.coordinates&&Number.isFinite(Number(q.properties&&q.properties.mag))).sort((a,b)=>(b.properties.time||0)-(a.properties.time||0));
-  if(activeLayer==="earthquakes"){if(globe&&typeof globe.pointsData==="function")globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderFeed();root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}if(showToast)toast("Feed sísmico atualizado.");
+  if(activeLayer==="earthquakes"){if(globe&&typeof globe.pointsData==="function")globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.0015+Math.min(m,7)*.001,radius:.3+Math.min(m,7)*.055,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderFeed();root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}if(showToast)toast("Feed sísmico atualizado.");
  }catch(err){feed.innerHTML='<div class="gev-empty">Não foi possível carregar o feed do USGS. Tente atualizar.</div>';root.querySelector("#gevUpdated").textContent="FALHA NA CONEXÃO";if(showToast)toast("Falha ao atualizar o feed.");console.error("God Eyes USGS:",err);}
 }
 function focusQuake(i){const q=quakes[i];if(!q||!globe)return;const c=q.geometry.coordinates;globe.pointOfView({lat:c[1],lng:c[0],altitude:.75},1200);status("Foco em evento sísmico: "+(q.properties.place||"local não informado")+".");}
@@ -263,17 +266,18 @@ async function geocode(query){
 }
 async function searchLocation(){
  const field=root.querySelector("#gevSearch"),q=field.value.trim();if(!q)return;const box=root.querySelector("#gevSearchResult");box.textContent="Buscando localização…";
- try{const p=await geocode(q);if(!p){box.textContent="Nenhum local encontrado.";return;}if(!globe||typeof globe.pointOfView!=="function"){box.textContent="Local encontrado, mas o globo ainda não está disponível.";return;}globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1400);box.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");root.querySelector("#gevCenterReadout").textContent="FOCO: "+p.name.toUpperCase()+" · "+p.latitude.toFixed(2)+" / "+p.longitude.toFixed(2);status("Globo centralizado em "+p.name+", "+p.country+".");}
+ try{if(activeLayer==="weather"){await weather(q);return;}const p=await geocode(q);if(!p){box.textContent="Nenhum local encontrado.";return;}if(!globe||typeof globe.pointOfView!=="function"){box.textContent="Local encontrado, mas o globo ainda não está disponível.";return;}globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1400);box.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");root.querySelector("#gevCenterReadout").textContent="FOCO: "+p.name.toUpperCase()+" · "+p.latitude.toFixed(2)+" / "+p.longitude.toFixed(2);status("Globo centralizado em "+p.name+", "+p.country+".");}
  catch(e){box.textContent="Falha ao consultar localização.";toast(e.message);}
 }
 async function weather(query){
  const q=query||root.querySelector("#gevSearch").value.trim();if(!q){root.querySelector("#gevSearchResult").textContent="Digite uma cidade para consultar o clima.";root.querySelector("#gevSearch").focus();return "Informe uma cidade no campo Localizar região.";}
- try{const p=await geocode(q);if(!p)return"Não encontrei esse local.";const r=await fetch(WEATHER+"?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&timezone=auto");if(!r.ok)throw new Error("Serviço meteorológico indisponível.");const d=await r.json(),c=d.current||{};if(!globe||typeof globe.pointOfView!=="function")return"Clima consultado, mas o globo ainda não está disponível para centralizar a região.";globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1200);root.querySelector("#gevSearch").value=p.name;root.querySelector("#gevSearchResult").textContent=p.name+", "+p.country;root.querySelector("#gevCenterReadout").textContent="CLIMA: "+p.name.toUpperCase();const msg=p.name+": "+c.temperature_2m+"°C, sensação de "+c.apparent_temperature+"°C, umidade "+c.relative_humidity_2m+"% e vento "+c.wind_speed_10m+" km/h.";status(msg);toast(msg);return"Clima consultado. "+msg;}
+ try{const p=await geocode(q);if(!p)return"Não encontrei esse local.";const r=await fetch(WEATHER+"?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,precipitation,weather_code&timezone=auto");if(!r.ok)throw new Error("Serviço meteorológico indisponível.");const d=await r.json(),c=d.current||{};if(!globe||typeof globe.pointOfView!=="function")return"Clima consultado, mas o globo ainda não está disponível para centralizar a região.";weatherCity=q;globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1200);const temp=Number(c.temperature_2m),color=temp>=30?"#ff654f":temp>=20?"#ffb45f":temp>=10?"#7fd6b2":temp>=0?"#62b7ef":"#a5a5ff";globe.pointsData([{lat:p.latitude,lng:p.longitude,alt:.002,radius:1.05,color,name:p.name,temperature:temp,humidity:c.relative_humidity_2m}]).pointLabel(x=>x.name+" · "+x.temperature+"°C · Umidade "+x.humidity+"%");root.querySelector("#gevSearch").value=p.name;root.querySelector("#gevSearchResult").textContent=p.name+", "+p.country;root.querySelector("#gevCenterReadout").textContent="CLIMA: "+p.name.toUpperCase();updateLayerPanel("CLIMA EM "+p.name.toUpperCase(),p.country||"Condições atuais",1,"TEMPERATURA",c.temperature_2m+"°C","OPEN-METEO","https://open-meteo.com/",[{badge:c.temperature_2m+"°",title:p.name+", "+p.country,detail:"Sensação "+c.apparent_temperature+"°C · umidade "+c.relative_humidity_2m+"% · chuva "+c.precipitation+" mm · vento "+c.wind_speed_10m+" km/h"}]);const msg=p.name+": "+c.temperature_2m+"°C, sensação de "+c.apparent_temperature+"°C, umidade "+c.relative_humidity_2m+"%, chuva "+c.precipitation+" mm e vento "+c.wind_speed_10m+" km/h.";status(msg);toast(msg);return"Clima consultado. "+msg;}
  catch(e){return"Não consegui consultar o clima: "+e.message;}
 }
-function selectLayer(name){
+function selectLayer(name,query){
  if(!layers[name])return;
  activeLayer=name;clearLayerActivity();
+ if(name==="weather")weatherCity=String(query||"").trim();else weatherCity="";
  root.querySelectorAll(".gev-layer").forEach(b=>b.classList.toggle("active",b.dataset.layer===name));
  if(name==="earthquakes"){if(globe)globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));renderEarthquakePanel();status("Camada de terremotos ativa. "+quakes.length+" eventos recebidos do USGS.");}
  if(name==="weather"){activateWeather();layerTimer=setInterval(activateWeather,900000);}
@@ -288,7 +292,7 @@ async function handleCommand(raw){
  if(/^(nexa[, :]*)?(desativar|fechar|sair|voltar)\s+(o\s+)?(god eyes view|god eye view|modo olhos de deus|olhos de deus)$/.test(n)){deactivate();return{handled:true,reply:"Voltando para a interface principal da NEXA."};}
  if(!active)return{handled:false};
  if(/\b(terremotos|abalos sismicos)\b/.test(n)&&/\b(mostrar|exibir|ativar|ligar|ver)\b/.test(n)){selectLayer("earthquakes");return{handled:true,reply:"Camada de terremotos selecionada. Os dados vêm do feed público do USGS."};}
- if(/\b(clima|tempo)\b/.test(n)&&/\b(mostrar|consultar|ver|como esta|qual esta)\b/.test(n)){const m=text.match(/\b(?:em|de|na|no)\s+(.+)$/i);selectLayer("weather");return{handled:true,reply:await weather(m?m[1].trim():"")};}
+ if(/\b(clima|tempo)\b/.test(n)&&/\b(mostrar|consultar|ver|como esta|qual esta)\b/.test(n)){const m=text.match(/\b(?:em|de|na|no)\s+(.+)$/i),q=m?m[1].trim():"";selectLayer("weather",q);return{handled:true,reply:q?"Consultando as condições atuais de "+q+".":"Camada climática global ativada. Busque uma cidade para consultar o clima local."};}
  if(/\b(aeronaves|avioes)\b/.test(n)){selectLayer("aircraft");return{handled:true,reply:"Camada de aeronaves selecionada. Consultando posições ADS-B na região atual."};}
  if(/\b(embarcacoes|navios)\b/.test(n)){selectLayer("ships");return{handled:true,reply:"Camada de embarcações selecionada. Conectando ao fluxo AIS."};}
  if(/\b(satelites)\b/.test(n)){selectLayer("satellites");return{handled:true,reply:"Ativando a camada de satélites. Os elementos orbitais vêm do catálogo público da CelesTrak e as posições são calculadas no navegador com SGP4."};}
