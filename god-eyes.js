@@ -3,7 +3,7 @@
 const USGS="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
 const GEO="https://geocoding-api.open-meteo.com/v1/search";
 const WEATHER="https://api.open-meteo.com/v1/forecast";
-const CDNS=["https://cdn.jsdelivr.net/npm/globe.gl@2.41.12/dist/globe.gl.min.js","https://unpkg.com/globe.gl@2.41.12/dist/globe.gl.min.js"];
+const CDNS=["https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js","https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"];
 let root=null, globe=null, quakes=[], active=false, timer=null, libraryPromise=null;
 const layers={earthquakes:{label:"Terremotos",available:true},weather:{label:"Clima",available:true},aircraft:{label:"Aeronaves"},ships:{label:"Embarcações"},satellites:{label:"Satélites"},fires:{label:"Incêndios"}};
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
