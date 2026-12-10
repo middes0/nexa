@@ -563,56 +563,117 @@ function getConversationBehavior(messages) {
 function selectContextualMemories(memories, messages) {
   if (!Array.isArray(memories) || !memories.length) return [];
 
-  const recentText = (messages || [])
-    .slice(-4)
-    .map(function(message) {
-      return message && message.content ? String(message.content) : "";
-    })
-    .join(" ")
-    .toLowerCase();
+  const history = (messages || []).filter(function(message) {
+    return message && message.content;
+  });
+  const userMessages = history.filter(function(message) {
+    return message.role !== "assistant" && message.role !== "model";
+  });
+  if (!userMessages.length) return [];
 
+  const latestText = String(userMessages[userMessages.length - 1].content || "");
+  const latestNormalized = latestText.toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  const isFollowUp = latestNormalized.trim().split(/\s+/).length <= 5 ||
+    /\b(prossiga|continue|continua|e agora|e ai|isso|esse|essa|nele|nela|dele|dela|como assim|qual deles)\b/.test(latestNormalized);
+
+  // Mensagens anteriores só entram quando a última depende do contexto.
+  const contextMessages = isFollowUp ? userMessages.slice(-4) : userMessages.slice(-2);
+  const latestIndex = contextMessages.length - 1;
   const stopWords = new Set([
     "a","o","as","os","um","uma","uns","umas","de","da","do","das","dos",
     "e","ou","em","no","na","nos","nas","para","por","com","que","se",
-    "eu","você","voce","meu","minha","meus","minhas","isso","essa","esse",
-    "aquela","aquele","aquilo","como","qual","quem","onde","quando","porque"
+    "eu","voce","voces","meu","minha","meus","minhas","isso","essa","esse",
+    "aquela","aquele","aquilo","como","qual","quais","quem","onde","quando",
+    "porque","mais","menos","muito","muita","pouco","pouca","sobre","fazer",
+    "faz","ser","ter","tem","foi","vai","agora","ainda","ja","sim","nao"
   ]);
 
-  const terms = recentText
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .match(/[a-z0-9]{4,}/g) || [];
+  function normalizeText(value) {
+    return String(value || "").toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
 
-  const relevantTerms = new Set(
-    terms.filter(function(term) {
-      return !stopWords.has(term);
-    })
-  );
-
-  if (!relevantTerms.size) return memories.slice(0, 5);
-
-  return memories
-    .map(function(memory, index) {
-      const normalized = String(memory)
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-      const memoryTerms = normalized.match(/[a-z0-9]{4,}/g) || [];
-      let score = 0;
-
-      memoryTerms.forEach(function(term) {
-        if (relevantTerms.has(term)) score++;
+  function getTerms(value) {
+    return (normalizeText(value).match(/[a-z0-9]{3,}/g) || [])
+      .filter(function(term) {
+        return !stopWords.has(term);
       });
+  }
 
-      return { memory: memory, score: score, index: index };
-    })
+  const weightedTerms = new Map();
+  contextMessages.forEach(function(message, index) {
+    const weight = index === latestIndex ? 3 : (isFollowUp ? 1.25 : 0.8);
+    getTerms(message.content).forEach(function(term) {
+      weightedTerms.set(term, (weightedTerms.get(term) || 0) + weight);
+    });
+  });
+
+  const queryText = contextMessages.map(function(message) {
+    return normalizeText(message.content);
+  }).join(" ");
+
+  const categoryHints = [
+    { category: "Projeto", pattern: /\b(projeto|aplicativo|aplicativo|app|site|codigo|programacao|github|cloudflare|nexa|software|sistema|desenvolvimento)\b/ },
+    { category: "Preferências", pattern: /\b(prefiro|preferencia|gosto|nao gosto|estilo|formato|resposta|respostas)\b/ },
+    { category: "Objetivos", pattern: /\b(objetivo|meta|carreira|emprego|trabalho|profissao|futuro|quero ser)\b/ },
+    { category: "Estudos", pattern: /\b(estudo|estudar|escola|curso|faculdade|concurso|prova|materia|aprender)\b/ },
+    { category: "Rotina", pattern: /\b(rotina|horario|agenda|dia a dia)\b/ },
+    { category: "Habilidades", pattern: /\b(habilidade|sei fazer|experiencia|experiencia|aprendi)\b/ }
+  ];
+  const desiredCategories = categoryHints.filter(function(item) {
+    return item.pattern.test(queryText);
+  }).map(function(item) {
+    return item.category;
+  });
+
+  const ranked = memories.map(function(memory, index) {
+    const rawMemory = String(memory || "");
+    const normalizedMemory = normalizeText(rawMemory);
+    const memoryTerms = new Set(getTerms(rawMemory));
+    let score = 0;
+    let overlap = 0;
+
+    weightedTerms.forEach(function(weight, term) {
+      if (memoryTerms.has(term)) {
+        score += weight * (term.length >= 7 ? 1.25 : 1);
+        overlap++;
+      }
+    });
+
+    if (latestNormalized.trim().length >= 8 &&
+        normalizedMemory.includes(latestNormalized.trim())) {
+      score += 5;
+    }
+
+    const categoryMatch = desiredCategories.some(function(category) {
+      return new RegExp("^\\[" + category + "\\]", "i").test(rawMemory);
+    });
+    if (categoryMatch) score += overlap ? 2.5 : 0.9;
+
+    // Pequeno desempate por recência; relevância textual sempre prevalece.
+    score += Math.max(0, 0.35 - index * 0.015);
+
+    return {
+      memory: rawMemory,
+      score,
+      overlap,
+      index,
+      categoryMatch
+    };
+  });
+
+  return ranked
     .filter(function(item) {
-      return item.score > 0;
+      return item.overlap > 0 || item.categoryMatch;
     })
     .sort(function(a, b) {
       return b.score - a.score || a.index - b.index;
     })
-    .slice(0, 8)
+    .slice(0, 5)
     .map(function(item) {
       return item.memory;
     });
