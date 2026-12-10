@@ -5,6 +5,7 @@ on:
     paths:
       - "functions/api/chat.js"
       - "script.js"
+      - "god-eyes.js"
       - ".github/workflows/agent-check.yml"
 
 jobs:
@@ -21,3 +22,5 @@ jobs:
         run: node --check functions/api/chat.js
       - name: Check frontend JavaScript syntax
         run: node --check script.js
+      - name: Check God Eyes JavaScript syntax
+        run: node --check god-eyes.js
