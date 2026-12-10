@@ -405,6 +405,66 @@ function parseExplicitMemory(message) {
   const match = String(message || "").trim().match(/^(?:nexa[, :]*)?(?:lembre(?:-se)?(?: de)?|guarde(?: na memória)?|memorize|anote(?: que)?)\s+(.+)$/i);
   return match ? match[1].trim().replace(/^que\s+/i, "").replace(/[.!?]+$/, "").slice(0, 450) : "";
 }
+function findMemoryUpdateCandidate(memories, nextMemory, userMessage) {
+  const message = String(userMessage || "").toLowerCase();
+  const hasUpdateSignal = /\b(agora|atualmente|antes eu|mudei|mudou|troquei|substitui|em vez de|nao faço mais|não faço mais|nao uso mais|não uso mais|nao quero mais|não quero mais|passei a|deixei de|prefiro agora|minha preferencia mudou|minha preferência mudou)\b/i.test(message);
+  if (!hasUpdateSignal) return null;
+
+  const category = (String(nextMemory || "").match(/^\[([^\]]+)\]/) || [])[1] || "";
+  if (!category) return null;
+
+  const ignored = new Set([
+    "sobre", "para", "porque", "quando", "agora", "antes", "depois", "muito",
+    "quero", "gosto", "prefiro", "usuario", "usuário", "minha", "meu", "mais",
+    "menos", "tambem", "também", "estou", "tenho", "passou", "passei", "deixei",
+    "fazer", "usar", "usava", "essa", "esse", "isso", "como", "com"
+  ]);
+  const terms = String(nextMemory || "")
+    .replace(/^\[[^\]]+\]\s*/, "")
+    .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .match(/[a-z0-9]{4,}/g) || [];
+  const anchors = [...new Set(terms.filter(term => !ignored.has(term)))];
+  if (!anchors.length) return null;
+
+  let best = null;
+  let bestScore = 0;
+  for (const item of (memories || [])) {
+    const oldCategory = (String(item.memory || "").match(/^\[([^\]]+)\]/) || [])[1] || "";
+    if (oldCategory.toLowerCase() !== category.toLowerCase()) continue;
+
+    const oldText = String(item.memory || "")
+      .toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const overlap = anchors.filter(term => oldText.includes(term));
+    const score = overlap.length;
+    const enoughMatch = score >= 2 || (score === 1 && overlap[0].length >= 7);
+    if (enoughMatch && score > bestScore) {
+      best = item;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+async function storeExtractedMemory(env, userId, memory, userMessage) {
+  const normalized = normalizeMemoryCategory(memory);
+  const memories = await getMemoryList(env, userId);
+  const exact = memories.find(item =>
+    String(item.memory || "").toLowerCase() === normalized.toLowerCase()
+  );
+  if (exact) return "unchanged";
+
+  const candidate = findMemoryUpdateCandidate(memories, normalized, userMessage);
+  if (candidate) {
+    const updated = await updateMemory(env, userId, candidate.id, normalized);
+    return updated ? "updated" : "failed";
+  }
+
+  const saved = await saveMemory(env, userId, normalized);
+  return saved ? "saved" : "failed";
+}
+
 async function extractMemory(env, userId, userMessage, assistantMessage) {
   if (!env.GROQ_API_KEY || !userId || !userMessage) return;
 
@@ -474,31 +534,7 @@ async function extractMemory(env, userId, userMessage, assistantMessage) {
       memory.length < 300 &&
       !/[<>]/.test(memory)
     ) {
-      memory = normalizeMemoryCategory(memory);
-      const memories = await getMemoryList(env, userId);
-      const exact = memories.find(function(item) {
-        return item.memory.toLowerCase() === memory.toLowerCase();
-      });
-
-      if (!exact) {
-        const sameSubject = memories.find(function(item) {
-          const oldText = item.memory.toLowerCase();
-          const newText = memory.toLowerCase();
-          const words = newText.split(/\s+/).filter(function(word) {
-            return word.length >= 5;
-          });
-          return words.length >= 2 && words.filter(function(word) {
-            return oldText.includes(word);
-          }).length >= 2;
-        });
-
-        if (sameSubject) {
-          await updateMemory(env, userId, sameSubject.id, memory);
-        } else {
-          await saveMemory(env, userId, memory);
-        }
-      }
-
+      await storeExtractedMemory(env, userId, memory, userMessage);
       await cleanMemory(env, userId);
     }
   } catch (error) {}
@@ -2092,9 +2128,14 @@ export async function onRequestPost(context) {
 
     const explicitMemory = parseExplicitMemory(userMessage);
     if (explicitMemory) {
-      const memoryId = await saveMemory(env, userId, normalizeMemoryCategory(explicitMemory));
+      const result = await storeExtractedMemory(env, userId, explicitMemory, userMessage);
+      await cleanMemory(env, userId);
       return createWebSearchStream({
-        text: memoryId ? "Anotado. Vou considerar isso nas próximas conversas." : "Não consegui salvar essa informação agora.",
+        text: result === "updated"
+          ? "Atualizei essa informação na memória."
+          : result === "saved" || result === "unchanged"
+            ? "Anotado. Vou considerar isso nas próximas conversas."
+            : "Não consegui salvar essa informação agora.",
         sources: []
       }, "nexa-memory");
     }
