@@ -3,14 +3,29 @@
 const USGS="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
 const GEO="https://geocoding-api.open-meteo.com/v1/search";
 const WEATHER="https://api.open-meteo.com/v1/forecast";
-const CDN="https://unpkg.com/globe.gl@2.41.12/dist/globe.gl.min.js";
+const CDNS=["https://cdn.jsdelivr.net/npm/globe.gl@2.41.12/dist/globe.gl.min.js","https://unpkg.com/globe.gl@2.41.12/dist/globe.gl.min.js"];
 let root=null, globe=null, quakes=[], active=false, timer=null, libraryPromise=null;
 const layers={earthquakes:{label:"Terremotos",available:true},weather:{label:"Clima",available:true},aircraft:{label:"Aeronaves"},ships:{label:"Embarcações"},satellites:{label:"Satélites"},fires:{label:"Incêndios"}};
 function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function loadLibrary(){
- if(window.Globe)return Promise.resolve();
+ if(typeof window.Globe==="function")return Promise.resolve();
  if(libraryPromise)return libraryPromise;
- libraryPromise=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=CDN;s.async=true;s.onload=()=>window.Globe?resolve():reject(new Error("Biblioteca 3D indisponível."));s.onerror=()=>reject(new Error("Falha ao carregar o globo 3D."));document.head.appendChild(s);});
+ libraryPromise=(async()=>{
+  let lastError=null;
+  for(const src of CDNS){
+   try{
+    await new Promise((resolve,reject)=>{
+     const s=document.createElement("script");s.src=src;s.async=true;
+     const timeout=setTimeout(()=>{s.remove();reject(new Error("Tempo esgotado ao carregar "+src));},18000);
+     s.onload=()=>{clearTimeout(timeout);if(typeof window.Globe==="function")resolve();else reject(new Error("A biblioteca carregou sem disponibilizar Globe."));};
+     s.onerror=()=>{clearTimeout(timeout);s.remove();reject(new Error("Falha ao carregar "+src));};
+     document.head.appendChild(s);
+    });
+    return;
+   }catch(err){lastError=err;console.warn("God Eyes CDN:",src,err);}
+  }
+  throw lastError||new Error("Não foi possível carregar a biblioteca 3D.");
+ })();
  return libraryPromise;
 }
 function createUI(){
@@ -42,11 +57,31 @@ function createUI(){
 function toast(t){if(!root)return;const e=root.querySelector("#gevToast");e.textContent=t;e.classList.add("show");clearTimeout(e._timer);e._timer=setTimeout(()=>e.classList.remove("show"),3200);}
 function status(t){if(root)root.querySelector("#gevStatus").textContent=t;}
 function initGlobe(){
- const target=root.querySelector("#gevGlobe");
- if(globe){globe.width(target.clientWidth).height(target.clientHeight);return;}
- globe=window.Globe()(target).backgroundColor("rgba(0,0,0,0)").globeImageUrl("https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg").bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png").showAtmosphere(true).atmosphereColor("#4da6ff").atmosphereAltitude(.19).pointsData([]).pointLat("lat").pointLng("lng").pointAltitude("alt").pointRadius("radius").pointColor("color").pointResolution(12).onPointClick(p=>{if(p&&p.properties)focusQuakeById(p.properties.id);});
- globe.controls().autoRotate=true;globe.controls().autoRotateSpeed=.32;globe.controls().enableDamping=true;globe.controls().minDistance=115;globe.controls().maxDistance=520;globe.pointOfView({lat:-14.2,lng:-51.9,altitude:2.15},1000);
- window.addEventListener("resize",()=>{if(!active||!globe)return;const r=target.getBoundingClientRect();if(r.width&&r.height)globe.width(r.width).height(r.height);});
+ const target=root&&root.querySelector("#gevGlobe");
+ if(!target)throw new Error("Área do globo não encontrada.");
+ if(globe&&typeof globe.pointOfView==="function"){
+  const r=target.getBoundingClientRect();if(r.width&&r.height)globe.width(r.width).height(r.height);
+  globe.resumeAnimation&&globe.resumeAnimation();return;
+ }
+ if(typeof window.Globe!=="function")throw new Error("Biblioteca Globe.gl não disponível.");
+ // A API atual do Globe.gl recebe o elemento no construtor (new Globe(element)).
+ globe=new window.Globe(target,{rendererConfig:{antialias:true,alpha:true}});
+ if(!globe||typeof globe.pointOfView!=="function")throw new Error("A biblioteca 3D não criou uma instância válida.");
+ const w=Math.max(1,target.clientWidth),h=Math.max(1,target.clientHeight);
+ globe.width(w).height(h).backgroundColor("rgba(0,0,0,0)")
+  .globeImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg")
+  .bumpImageUrl("https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png")
+  .showAtmosphere(true).atmosphereColor("#4da6ff").atmosphereAltitude(.19)
+  .pointsData([]).pointLat("lat").pointLng("lng").pointAltitude("alt")
+  .pointRadius("radius").pointColor("color").pointResolution(12)
+  .onPointClick(p=>{if(p&&p.properties)focusQuakeById(p.properties.id);});
+ const controls=globe.controls();
+ if(controls){controls.autoRotate=true;controls.autoRotateSpeed=.32;controls.enableDamping=true;controls.minDistance=115;controls.maxDistance=520;}
+ globe.pointOfView({lat:-14.2,lng:-51.9,altitude:2.15},1000);
+ if(!window.__nexaGodEyesResizeBound){
+  window.__nexaGodEyesResizeBound=true;
+  window.addEventListener("resize",()=>{if(!active||!globe)return;const el=root&&root.querySelector("#gevGlobe"),r=el&&el.getBoundingClientRect();if(r&&r.width&&r.height)globe.width(r.width).height(r.height);});
+ }
 }
 function renderFeed(){
  const feed=root.querySelector("#gevFeed"),max=quakes.reduce((m,q)=>Math.max(m,q.properties.mag||0),0);
@@ -59,7 +94,7 @@ async function refresh(showToast){
  try{
   const r=await fetch(USGS,{cache:"no-store"});if(!r.ok)throw new Error("USGS HTTP "+r.status);const data=await r.json();
   quakes=(data.features||[]).filter(q=>q.geometry&&q.geometry.coordinates&&Number.isFinite(Number(q.properties&&q.properties.mag))).sort((a,b)=>(b.properties.time||0)-(a.properties.time||0));
-  if(globe)globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));
+  if(globe&&typeof globe.pointsData==="function")globe.pointsData(quakes.map(q=>{const c=q.geometry.coordinates,m=Math.max(0,Number(q.properties.mag||0));return{lat:c[1],lng:c[0],alt:.012+Math.min(m,7)*.006,radius:.12+Math.min(m,7)*.035,color:m>=5?"#ff6b6b":m>=4?"#ffb45f":"#5bc8ff",properties:{id:q.id}};}));
   renderFeed();root.querySelector("#gevUpdated").textContent="ATUALIZADO "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});if(showToast)toast("Feed sísmico atualizado.");
  }catch(err){feed.innerHTML='<div class="gev-empty">Não foi possível carregar o feed do USGS. Tente atualizar.</div>';root.querySelector("#gevUpdated").textContent="FALHA NA CONEXÃO";if(showToast)toast("Falha ao atualizar o feed.");console.error("God Eyes USGS:",err);}
 }
@@ -70,12 +105,12 @@ async function geocode(query){
 }
 async function searchLocation(){
  const field=root.querySelector("#gevSearch"),q=field.value.trim();if(!q)return;const box=root.querySelector("#gevSearchResult");box.textContent="Buscando localização…";
- try{const p=await geocode(q);if(!p){box.textContent="Nenhum local encontrado.";return;}globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1400);box.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");root.querySelector("#gevCenterReadout").textContent="FOCO: "+p.name.toUpperCase()+" · "+p.latitude.toFixed(2)+" / "+p.longitude.toFixed(2);status("Globo centralizado em "+p.name+", "+p.country+".");}
+ try{const p=await geocode(q);if(!p){box.textContent="Nenhum local encontrado.";return;}if(!globe||typeof globe.pointOfView!=="function"){box.textContent="Local encontrado, mas o globo ainda não está disponível.";return;}globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1400);box.textContent=[p.name,p.admin1,p.country].filter(Boolean).join(", ");root.querySelector("#gevCenterReadout").textContent="FOCO: "+p.name.toUpperCase()+" · "+p.latitude.toFixed(2)+" / "+p.longitude.toFixed(2);status("Globo centralizado em "+p.name+", "+p.country+".");}
  catch(e){box.textContent="Falha ao consultar localização.";toast(e.message);}
 }
 async function weather(query){
  const q=query||root.querySelector("#gevSearch").value.trim();if(!q){root.querySelector("#gevSearchResult").textContent="Digite uma cidade para consultar o clima.";root.querySelector("#gevSearch").focus();return "Informe uma cidade no campo Localizar região.";}
- try{const p=await geocode(q);if(!p)return"Não encontrei esse local.";const r=await fetch(WEATHER+"?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&timezone=auto");if(!r.ok)throw new Error("Serviço meteorológico indisponível.");const d=await r.json(),c=d.current||{};globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1200);root.querySelector("#gevSearch").value=p.name;root.querySelector("#gevSearchResult").textContent=p.name+", "+p.country;root.querySelector("#gevCenterReadout").textContent="CLIMA: "+p.name.toUpperCase();const msg=p.name+": "+c.temperature_2m+"°C, sensação de "+c.apparent_temperature+"°C, umidade "+c.relative_humidity_2m+"% e vento "+c.wind_speed_10m+" km/h.";status(msg);toast(msg);return"Clima consultado. "+msg;}
+ try{const p=await geocode(q);if(!p)return"Não encontrei esse local.";const r=await fetch(WEATHER+"?latitude="+p.latitude+"&longitude="+p.longitude+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&timezone=auto");if(!r.ok)throw new Error("Serviço meteorológico indisponível.");const d=await r.json(),c=d.current||{};if(!globe||typeof globe.pointOfView!=="function")return"Clima consultado, mas o globo ainda não está disponível para centralizar a região.";globe.pointOfView({lat:p.latitude,lng:p.longitude,altitude:.72},1200);root.querySelector("#gevSearch").value=p.name;root.querySelector("#gevSearchResult").textContent=p.name+", "+p.country;root.querySelector("#gevCenterReadout").textContent="CLIMA: "+p.name.toUpperCase();const msg=p.name+": "+c.temperature_2m+"°C, sensação de "+c.apparent_temperature+"°C, umidade "+c.relative_humidity_2m+"% e vento "+c.wind_speed_10m+" km/h.";status(msg);toast(msg);return"Clima consultado. "+msg;}
  catch(e){return"Não consegui consultar o clima: "+e.message;}
 }
 function selectLayer(name){
