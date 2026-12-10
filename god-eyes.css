@@ -23,3 +23,19 @@ body.god-eyes-active #godEyesView{display:grid}#godEyesView *{box-sizing:border-
 /* Mobile: keep the globe unobstructed; layers start collapsed and can be expanded on demand. */
 .gev-panel-toggle{display:none;align-items:center;justify-content:center;width:26px;height:24px;margin-left:auto;border:1px solid rgba(106,165,215,.22);border-radius:7px;background:rgba(31,91,135,.22);color:#a9d9ff;font-size:15px;line-height:1;cursor:pointer}
 @media(max-width:700px){.gev-left .gev-panel-heading{min-height:24px}.gev-panel-toggle{display:inline-flex}.gev-left.is-collapsed{width:124px;max-height:43px;overflow:hidden;padding:9px 10px}.gev-left.is-collapsed .gev-layer-list,.gev-left.is-collapsed .gev-location-box,.gev-left.is-collapsed .gev-panel-note{display:none}.gev-left:not(.is-collapsed){width:min(190px,52vw);max-height:62%;overflow:auto}}
+
+/* Persistent, readable weather summary (desktop and mobile). */
+.gev-weather-card{position:absolute;z-index:6;right:18px;bottom:88px;width:min(330px,calc(100vw - 36px));padding:16px;border:1px solid rgba(103,184,239,.38);border-radius:14px;background:linear-gradient(145deg,rgba(7,27,46,.97),rgba(4,15,28,.97));box-shadow:0 16px 42px rgba(0,0,0,.42),0 0 24px rgba(48,145,205,.12);backdrop-filter:blur(16px);color:#e6f4ff}
+.gev-weather-close{position:absolute;top:9px;right:10px;width:27px;height:27px;border:1px solid rgba(135,185,220,.2);border-radius:7px;background:rgba(75,120,155,.14);color:#c5e4f8;font-size:19px;line-height:1;cursor:pointer}
+.gev-weather-kicker{color:#7bbce7;font-size:8px;font-weight:750;letter-spacing:.16em}
+.gev-weather-place{margin-top:6px;padding-right:28px;color:#d9edfc;font-size:13px;font-weight:650}
+.gev-weather-main{display:flex;align-items:center;gap:12px;margin:10px 0 14px}
+.gev-weather-main strong{color:#fff;font-size:42px;line-height:1;font-weight:650;letter-spacing:-.05em}
+.gev-weather-main span{color:#9fc4df;font-size:11px}
+.gev-weather-metrics{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.gev-weather-metrics>div{padding:9px 10px;border:1px solid rgba(112,170,211,.15);border-radius:8px;background:rgba(36,82,117,.2)}
+.gev-weather-metrics small,.gev-weather-metrics b{display:block}
+.gev-weather-metrics small{color:#7e9fb9;font-size:7px;letter-spacing:.1em}
+.gev-weather-metrics b{margin-top:5px;color:#e3f3ff;font-size:13px;font-weight:650}
+.gev-weather-updated{margin-top:11px;color:#7292ab;font-size:8px}
+@media(max-width:700px){.gev-weather-card{left:14px;right:14px;bottom:78px;width:auto;padding:13px}.gev-weather-main{margin:8px 0 10px}.gev-weather-main strong{font-size:36px}.gev-weather-place{font-size:12px}.gev-weather-metrics>div{padding:8px}.gev-weather-metrics b{font-size:12px}}
