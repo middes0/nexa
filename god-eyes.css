@@ -39,3 +39,128 @@ body.god-eyes-active #godEyesView{display:grid}#godEyesView *{box-sizing:border-
 .gev-weather-metrics b{margin-top:5px;color:#e3f3ff;font-size:13px;font-weight:650}
 .gev-weather-updated{margin-top:11px;color:#7292ab;font-size:8px}
 @media(max-width:700px){.gev-weather-card{left:14px;right:14px;bottom:78px;width:auto;padding:13px}.gev-weather-main{margin:8px 0 10px}.gev-weather-main strong{font-size:36px}.gev-weather-place{font-size:12px}.gev-weather-metrics>div{padding:8px}.gev-weather-metrics b{font-size:12px}}
+
+
+/* God Eyes — refinamento de responsividade para telas móveis */
+@media (max-width:700px){
+  html:has(body.god-eyes-active),body.god-eyes-active{
+    width:100%;
+    height:100%;
+    min-height:100%;
+    overflow:hidden!important;
+    overscroll-behavior:none;
+  }
+  #godEyesView{
+    position:fixed;
+    inset:0;
+    width:100vw;
+    height:100vh;
+    height:100dvh;
+    min-height:0;
+    grid-template-rows:60px minmax(0,1fr) 72px;
+    overflow:hidden;
+  }
+  .gev-topbar{
+    min-width:0;
+    gap:8px;
+    padding:0 10px;
+  }
+  .gev-brand{gap:8px;flex:1;min-width:0}
+  .gev-brand-mark{flex:0 0 30px;width:30px;height:30px}
+  .gev-brand strong{font-size:10px;letter-spacing:.14em;white-space:nowrap}
+  .gev-brand small{max-width:190px;font-size:8px;white-space:nowrap}
+  .gev-top-actions{flex:0 0 auto;gap:6px}
+  .gev-icon-btn{width:34px;height:34px;flex:0 0 34px}
+  .gev-exit{height:34px;padding:0 8px;font-size:9px;white-space:nowrap}
+  .gev-main{
+    position:relative;
+    display:block;
+    min-height:0;
+    padding:0;
+    overflow:hidden;
+  }
+  .gev-globe-stage{
+    position:absolute;
+    inset:0;
+    min-height:0;
+    border:0;
+    border-radius:0;
+    overflow:hidden;
+    background:radial-gradient(ellipse at 50% 48%,rgba(19,64,99,.25),rgba(3,12,22,.04) 72%);
+  }
+  .gev-globe{inset:0;width:100%;height:100%}
+  .gev-globe canvas{max-width:100%;max-height:100%}
+  .gev-grid-overlay{opacity:.10;background-size:56px 56px}
+  .gev-label-top{top:12px;left:12px;right:12px;font-size:7px}
+  .gev-label-bottom{bottom:10px;font-size:6px;letter-spacing:.1em}
+  .gev-center-readout{
+    left:12px;
+    bottom:27px;
+    padding:4px 7px;
+    border:1px solid rgba(93,158,205,.14);
+    border-radius:6px;
+    background:rgba(4,16,29,.72);
+    font-size:7px;
+  }
+  .gev-left{
+    top:12px;
+    left:12px;
+    width:124px;
+    max-height:44px;
+    padding:9px 10px;
+    border-radius:12px;
+    background:rgba(5,19,33,.91);
+    box-shadow:0 8px 24px rgba(0,0,0,.22);
+  }
+  .gev-left.is-collapsed{width:124px;max-height:44px;padding:9px 10px}
+  .gev-left:not(.is-collapsed){width:min(210px,68vw);max-height:min(62%,520px);padding:11px 9px}
+  .gev-left .gev-panel-heading{min-height:24px;font-size:9px}
+  .gev-left .gev-panel-heading small{display:none}
+  .gev-panel-toggle{width:28px;height:26px}
+  .gev-layer-list{margin-top:9px}
+  .gev-layer{min-height:43px;grid-template-columns:27px minmax(0,1fr) auto;gap:6px;padding:5px}
+  .gev-layer-icon{width:26px;height:26px}
+  .gev-layer b{font-size:10px}
+  .gev-layer small{font-size:8px}
+  .gev-layer>i{font-size:6px}
+  .gev-location-box{padding-top:10px}
+  .gev-search-row input{height:34px;font-size:10px}
+  .gev-search-row button{width:34px}
+  .gev-panel-note{display:none}
+  .gev-commandbar{
+    position:relative;
+    z-index:7;
+    min-width:0;
+    min-height:72px;
+    gap:8px;
+    padding:9px 10px max(9px,env(safe-area-inset-bottom));
+    border-top:1px solid rgba(113,177,231,.2);
+    background:rgba(4,13,24,.98);
+  }
+  .gev-command-orb{width:30px;height:30px;flex:0 0 30px}
+  .gev-command-copy{display:none}
+  #gevCommandForm{flex:1;min-width:0;gap:7px}
+  #gevCommandInput{width:0;flex:1;height:44px;min-width:0;padding:0 11px;font-size:11px}
+  #gevCommandInput::placeholder{font-size:10px;opacity:.8}
+  #gevCommandForm button{height:44px;flex:0 0 auto;padding:0 12px;font-size:9px}
+  .gev-toast{bottom:82px;max-width:calc(100vw - 28px)}
+  .gev-weather-card{z-index:8;left:12px;right:12px;bottom:80px;width:auto;max-height:calc(100% - 110px);overflow:auto}
+}
+@media (max-width:390px){
+  #godEyesView{grid-template-rows:56px minmax(0,1fr) 70px}
+  .gev-topbar{padding:0 8px}
+  .gev-brand{gap:6px}
+  .gev-brand-mark{flex-basis:27px;width:27px;height:27px}
+  .gev-brand strong{font-size:9px;letter-spacing:.11em}
+  .gev-brand small{max-width:135px;font-size:7px}
+  .gev-top-actions{gap:4px}
+  .gev-icon-btn{width:31px;height:31px;flex-basis:31px}
+  .gev-exit{padding:0 6px;font-size:8px}
+  .gev-commandbar{min-height:70px;padding-right:8px;padding-left:8px}
+  #gevCommandForm button{padding:0 9px}
+}
+@media (max-height:620px) and (max-width:700px){
+  #godEyesView{grid-template-rows:52px minmax(0,1fr) 64px}
+  .gev-commandbar{min-height:64px;padding-top:6px;padding-bottom:6px}
+  .gev-left:not(.is-collapsed){max-height:55%}
+}
