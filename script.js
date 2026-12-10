@@ -2470,6 +2470,7 @@ async function handleAndroidNativeCommand(text) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/^\s*nexa[,:]?\s*/, "")
+    .replace(/[.!?。！？]+\s*$/, "")
     .trim();
 
   const nativePlugin = window.NEXAAndroidPlugin || window.Capacitor?.Plugins?.NEXAAndroid;
