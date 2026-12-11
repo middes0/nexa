@@ -583,6 +583,10 @@ async function playElevenLabsStream(text, token) {
         finish(false);
       };
 
+      audio.onpause = function() {
+        if (token !== voiceSpeechToken) finish(false);
+      };
+
       try {
         while (true) {
           const result = await reader.read();
@@ -787,6 +791,10 @@ async function processVoiceSpeechQueue() {
 
         audio.onerror = function() {
           finish(false);
+        };
+
+        audio.onpause = function() {
+          if (token !== voiceSpeechToken) finish(false);
         };
 
         audio.play().catch(function() {
@@ -3218,6 +3226,22 @@ restoreSavedNexaVoice();
 
       selectedVoiceModeText = transcript.trim();
 
+      // Interrompe a fala assim que o microfone detectar a voz do usuário.
+      // A escuta permanece ativa para capturar o restante do comando.
+      if (
+        panel.classList.contains("speaking") &&
+        selectedVoiceModeText.length >= 2
+      ) {
+        stopNexaSpeech();
+        voiceStreamActive = false;
+        waitingForReply = false;
+        setState(
+          "listening",
+          "Ouvindo você...",
+          "Parei de falar. Pode continuar."
+        );
+      }
+
       if (caption && selectedVoiceModeText) {
         caption.textContent = selectedVoiceModeText;
       }
@@ -3411,8 +3435,13 @@ restoreSavedNexaVoice();
     },
     setSpeaking: function() {
       if (voiceModeActive) {
-        waitingForReply = true;
-        setState("speaking", "NEXA falando...", "Você pode ouvir a resposta.");
+        // Mantém o microfone ativo durante a reprodução para permitir
+        // que o usuário interrompa a NEXA falando normalmente.
+        waitingForReply = false;
+        setState("speaking", "NEXA falando...", "Comece a falar para me interromper.");
+        if (recognitionEnded && !recognitionActive) {
+          scheduleRecognitionRestart(120);
+        }
       }
     }
   };
