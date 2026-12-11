@@ -3090,6 +3090,8 @@ restoreSavedNexaVoice();
   let selectedVoiceModeText = "";
   let restartTimer = null;
   let recognitionGeneration = 0;
+  let recognitionBlocked = false;
+  let nextRestartDelay = 350;
 
   function setState(mode, title, detail) {
     panel.classList.remove("listening", "thinking", "speaking");
@@ -3169,7 +3171,8 @@ restoreSavedNexaVoice();
       !voiceModeActive ||
       waitingForReply ||
       recognitionActive ||
-      !recognitionEnded
+      !recognitionEnded ||
+      recognitionBlocked
     ) {
       return false;
     }
@@ -3254,21 +3257,26 @@ restoreSavedNexaVoice();
         event.error === "not-allowed" ||
         event.error === "service-not-allowed"
       ) {
+        recognitionBlocked = true;
         recognitionEnded = true;
+        clearRestartTimer();
         setState(
           "",
           "Microfone bloqueado",
-          "Permita o microfone no navegador para usar o modo de voz."
+          "Permita o acesso ao microfone nas configurações do navegador e tente novamente."
         );
         return;
       }
 
-      // Android/Chrome pode emitir "aborted", "no-speech" ou "network"
-      // ao encerrar uma sessão. Não tratamos isso como bloqueio.
+      // Falhas transitórias não podem encerrar a escuta contínua.
+      // O reinício acontece no onend, quando a sessão anterior terminou.
+      nextRestartDelay = event.error === "network" ? 1400 : 450;
       setState(
         "",
-        "Pronta para ouvir",
-        "A NEXA vai continuar ouvindo automaticamente."
+        event.error === "network" ? "Reconectando..." : "Pronta para ouvir",
+        event.error === "network"
+          ? "A conexão de voz oscilou. Vou tentar novamente."
+          : "Pode falar. A NEXA continuará ouvindo."
       );
     };
 
@@ -3278,12 +3286,10 @@ restoreSavedNexaVoice();
       recognitionActive = false;
       recognitionEnded = true;
 
-      if (
-        voiceModeActive &&
-        !waitingForReply &&
-        panel.classList.contains("listening")
-      ) {
-        scheduleRecognitionRestart(250);
+      if (voiceModeActive && !waitingForReply && !recognitionBlocked) {
+        const delay = nextRestartDelay;
+        nextRestartDelay = 350;
+        scheduleRecognitionRestart(delay);
       }
     };
 
@@ -3307,6 +3313,8 @@ restoreSavedNexaVoice();
     waitingForReply = false;
     selectedVoiceModeText = "";
     recognitionEnded = true;
+    recognitionBlocked = false;
+    nextRestartDelay = 350;
 
     clearRestartTimer();
 
@@ -3324,13 +3332,16 @@ restoreSavedNexaVoice();
       "Fale agora. A NEXA já está ouvindo."
     );
 
-    scheduleRecognitionRestart(180);
+    // Inicia imediatamente durante o toque do usuário para permitir
+    // que o navegador solicite a permissão do microfone corretamente.
+    startRecognition();
   }
 
   function closeVoiceMode() {
     voiceModeActive = false;
     waitingForReply = false;
     selectedVoiceModeText = "";
+    recognitionBlocked = false;
 
     clearRestartTimer();
 
