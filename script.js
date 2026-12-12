@@ -3205,7 +3205,10 @@ restoreSavedNexaVoice();
     recognitionEnded = false;
 
     current.lang = "pt-BR";
-    current.continuous = false;
+    // Mantém uma única sessão de reconhecimento sempre que o navegador permitir.
+    // Alguns navegadores móveis encerram a sessão mesmo assim; o onend faz a retomada
+    // sem alternar a interface para um estado de espera a cada encerramento.
+    current.continuous = true;
     current.interimResults = true;
     current.maxAlternatives = 1;
 
@@ -3299,16 +3302,19 @@ restoreSavedNexaVoice();
         return;
       }
 
-      // Falhas transitórias não podem encerrar a escuta contínua.
-      // O reinício acontece no onend, quando a sessão anterior terminou.
-      nextRestartDelay = event.error === "network" ? 1400 : 450;
-      setState(
-        "",
-        event.error === "network" ? "Reconectando..." : "Pronta para ouvir",
-        event.error === "network"
-          ? "A conexão de voz oscilou. Vou tentar novamente."
-          : "Pode falar. A NEXA continuará ouvindo."
-      );
+      // "no-speech" é comum quando há uma pausa; não é uma falha
+      // que deva trocar a interface para "Pronta para ouvir".
+      // O onend retoma a escuta sem piscar entre estados.
+      if (event.error === "network") {
+        nextRestartDelay = Math.min(Math.max(nextRestartDelay * 2, 900), 5000);
+        setState(
+          "",
+          "Reconectando...",
+          "A conexão de voz oscilou. Estou retomando a escuta."
+        );
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        nextRestartDelay = Math.min(Math.max(nextRestartDelay * 1.5, 700), 4000);
+      }
     };
 
     current.onend = function() {
@@ -3318,8 +3324,11 @@ restoreSavedNexaVoice();
       recognitionEnded = true;
 
       if (voiceModeActive && !waitingForReply && !recognitionBlocked) {
+        // Alguns navegadores Android encerram o SpeechRecognition após silêncio,
+        // mesmo com continuous=true. Retomamos em segundo plano e aumentamos
+        // gradualmente a espera se o navegador continuar encerrando a sessão.
         const delay = nextRestartDelay;
-        nextRestartDelay = 350;
+        nextRestartDelay = Math.min(Math.max(nextRestartDelay * 1.5, 700), 5000);
         scheduleRecognitionRestart(delay);
       }
     };
@@ -3358,9 +3367,9 @@ restoreSavedNexaVoice();
     voiceStreamActive = false;
 
     setState(
-      "",
-      "Pronta para ouvir",
-      "Fale agora. A NEXA já está ouvindo."
+      "listening",
+      "Ouvindo...",
+      "Pode falar. A NEXA está escutando."
     );
 
     // Inicia imediatamente durante o toque do usuário para permitir
