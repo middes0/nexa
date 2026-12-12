@@ -3392,10 +3392,32 @@ restoreSavedNexaVoice();
   function toggleListening() {
     if (!voiceModeActive) return;
 
-    // O modo é contínuo. O botão não precisa ser pressionado
-    // novamente depois que a NEXA termina de falar.
-    if (recognitionActive || waitingForReply || !recognitionEnded) return;
+    // Durante a fala, o botão funciona como interrupção manual.
+    // Não deixamos o reconhecimento aberto enquanto o alto-falante
+    // reproduz a voz da NEXA, evitando que ela reconheça a própria fala.
+    if (panel.classList.contains("speaking")) {
+      stopNexaSpeech();
+      voiceStreamActive = false;
+      voiceSpeechRunning = false;
+      voiceSpeechQueue = [];
+      voiceStreamPending = "";
+      waitingForReply = false;
+      selectedVoiceModeText = "";
+      setState(
+        "",
+        "Pronta para ouvir",
+        "Fala interrompida. Pode falar agora."
+      );
 
+      if (recognitionEnded) {
+        startRecognition();
+      } else {
+        clearRestartTimer();
+      }
+      return;
+    }
+
+    if (recognitionActive || waitingForReply || !recognitionEnded) return;
     startRecognition();
   }
 
@@ -3435,13 +3457,17 @@ restoreSavedNexaVoice();
     },
     setSpeaking: function() {
       if (voiceModeActive) {
-        // Mantém o microfone ativo durante a reprodução para permitir
-        // que o usuário interrompa a NEXA falando normalmente.
-        waitingForReply = false;
-        setState("speaking", "NEXA falando...", "Comece a falar para me interromper.");
-        if (recognitionEnded && !recognitionActive) {
-          scheduleRecognitionRestart(120);
-        }
+        // Modo sem sobreposição: pausa o reconhecimento enquanto o
+        // alto-falante reproduz a NEXA. Isso evita eco/realimentação,
+        // que fazia a fala dela ser interpretada como comando do usuário.
+        waitingForReply = true;
+        clearRestartTimer();
+        if (recognitionActive) stopRecognition();
+        setState(
+          "speaking",
+          "NEXA falando...",
+          "Toque no microfone para interromper e falar."
+        );
       }
     }
   };
