@@ -3444,19 +3444,14 @@ restoreSavedNexaVoice();
     waitingForReply = false;
     selectedVoiceModeText = "";
 
-    setState(
-      "",
-      "Pronta para ouvir",
-      "Fale agora. A NEXA já está ouvindo."
-    );
-
-    // Aguarda o onend real da sessão anterior. No Android isso é
-    // importante para não abrir uma segunda sessão cedo demais.
-    if (!recognitionEnded) {
+    // Não mostre "Pronta para ouvir" antes de o microfone realmente abrir.
+    // Esse estado alternava com "Ouvindo..." a cada retomada no Android.
+    // A interface só muda para "Ouvindo..." dentro de recognition.onstart.
+    if (!recognitionEnded || recognitionActive) {
       return;
     }
 
-    scheduleRecognitionRestart(250);
+    scheduleRecognitionRestart(450);
   }
 
   window.NEXAVoiceMode = {
