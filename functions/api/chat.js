@@ -1,5 +1,6 @@
 const PRIMARY_MODEL = "openai/gpt-oss-20b";
 const FALLBACK_MODEL = "openai/gpt-oss-120b";
+const LAST_RESORT_MODEL = "qwen/qwen3.8-27b";
 
 const SYSTEM_PROMPT = [
   "Você é NEXA.",
@@ -1123,16 +1124,18 @@ function createModelRequest(model, apiKey, messages, memories, signal, mode, use
   const body = {
     model,
     messages: groqMessages,
+    // GPT-OSS usa parte do orçamento de completion em tokens de raciocínio.
+    // Um limite muito baixo pode encerrar a geração antes do primeiro texto.
     max_completion_tokens:
       mode === "maximum"
-        ? 1024
+        ? 4096
         : mode === "high"
-          ? 768
-          : 512,
+          ? 3072
+          : 2048,
     stream: true
   };
 
-  if (model === PRIMARY_MODEL || model === FALLBACK_MODEL) {
+  if (model === PRIMARY_MODEL || model === FALLBACK_MODEL || model === LAST_RESORT_MODEL) {
     body.reasoning_effort =
       THINKING_LEVELS[mode] || "low";
   }
@@ -1188,12 +1191,16 @@ async function waitForFirstText(response, model) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let finishReason = "";
 
   while (true) {
     const result = await reader.read();
 
     if (result.done) {
-      throw new Error(model + " encerrou sem retornar texto.");
+      throw new Error(
+        model + " encerrou sem retornar texto (finish_reason: " +
+        (finishReason || "desconhecido") + ")."
+      );
     }
 
     buffer += decoder.decode(result.value, { stream: true });
@@ -1204,6 +1211,9 @@ async function waitForFirstText(response, model) {
     for (const event of events) {
       const data = parseSSEEvent(event);
       if (!data) continue;
+
+      const choice = data?.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
 
       const text = extractText(data);
 
@@ -1721,7 +1731,7 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
   };
 
   async function requestModel(allowTools) {
-    const modelsToTry = [PRIMARY_MODEL, FALLBACK_MODEL];
+    const modelsToTry = [PRIMARY_MODEL, FALLBACK_MODEL, LAST_RESORT_MODEL];
     let lastError = null;
 
     for (const model of modelsToTry) {
@@ -1729,7 +1739,8 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
         const payload = {
           model,
           messages: conversation,
-          max_completion_tokens: mode === "maximum" || mode === "high" ? 2200 : 1600,
+          // Reserve espaço suficiente para o raciocínio interno e a resposta final.
+          max_completion_tokens: mode === "maximum" || mode === "high" ? 4096 : 3072,
           temperature: 0.35,
           stream: false,
           parallel_tool_calls: false,
@@ -1757,8 +1768,23 @@ async function runAgentOrchestrator(apiKey, messages, memories, mode, userId, en
         }
 
         const data = await response.json();
-        const message = data?.choices?.[0]?.message;
-        if (!message) throw new Error(model + " não retornou uma mensagem.");
+        const choice = data?.choices?.[0];
+        const message = choice?.message;
+        if (!message) {
+          throw new Error(
+            model + " não retornou uma mensagem (finish_reason: " +
+            (choice?.finish_reason || "desconhecido") + ")."
+          );
+        }
+
+        const hasText = typeof message.content === "string" && message.content.trim();
+        const hasToolCalls = Array.isArray(message.tool_calls) && message.tool_calls.length > 0;
+        if (!hasText && !hasToolCalls) {
+          throw new Error(
+            model + " encerrou sem texto nem chamada de ferramenta (finish_reason: " +
+            (choice?.finish_reason || "desconhecido") + ")."
+          );
+        }
         return message;
       } catch (error) {
         lastError = error;
@@ -2284,7 +2310,7 @@ export async function onRequestPost(context) {
 
       try {
         const response = await createModelRequest(
-          FALLBACK_MODEL,
+          LAST_RESORT_MODEL,
           env.GROQ_API_KEY,
           messages,
           memories,
@@ -2296,7 +2322,7 @@ export async function onRequestPost(context) {
 
         const result = await waitForFirstText(
           response,
-          FALLBACK_MODEL
+          LAST_RESORT_MODEL
         );
 
         return createClientStream(
