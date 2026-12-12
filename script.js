@@ -263,6 +263,7 @@ let voiceSpeechRunning = false;
 let voiceSpeechToken = 0;
 let voiceStreamPending = "";
 let voiceStreamActive = false;
+let voiceSpeechInterrupted = false;
 
 async function loadNexaVoice() {
   if (!voiceList) return;
@@ -879,7 +880,7 @@ function prefetchVoiceQueue() {
 
 
 function feedVoiceSpeechStream(text) {
-  if (!window.NEXAVoiceMode?.isActive?.() || !speechEnabled) return;
+  if (voiceSpeechInterrupted || !window.NEXAVoiceMode?.isActive?.() || !speechEnabled) return;
 
   voiceStreamActive = true;
   voiceStreamPending += String(text || "");
@@ -904,6 +905,11 @@ function feedVoiceSpeechStream(text) {
 
 function finishVoiceSpeechStream() {
   if (!window.NEXAVoiceMode?.isActive?.()) return;
+  if (voiceSpeechInterrupted) {
+    voiceStreamActive = false;
+    voiceStreamPending = "";
+    return;
+  }
 
   voiceStreamActive = false;
   const remaining = voiceStreamPending.trim();
@@ -2640,6 +2646,7 @@ composer.addEventListener(
   "submit",
   async function(event) {
     wakeCommandMode = true;
+    voiceSpeechInterrupted = false;
     event.preventDefault();
 
     const text = input.value.trim();
@@ -3396,6 +3403,7 @@ restoreSavedNexaVoice();
     // Não deixamos o reconhecimento aberto enquanto o alto-falante
     // reproduz a voz da NEXA, evitando que ela reconheça a própria fala.
     if (panel.classList.contains("speaking")) {
+      voiceSpeechInterrupted = true;
       stopNexaSpeech();
       voiceStreamActive = false;
       voiceSpeechRunning = false;
