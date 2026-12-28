@@ -75,7 +75,55 @@ O endpoint atual retorna streaming próprio da NEXA. Não conectar diretamente e
 
 O Buddy documenta Android 11+ e dispositivos ARM64 para a versão distribuída. O projeto também documenta compilação no próprio Android via Termux, mas exige JDK 17, aapt2, d8, apksigner, Python, Clang, Make e Android SDK Platform 36.
 
-A compilação não faz parte desta primeira alteração. Primeiro será implementado e testado o adaptador de protocolo; depois será gerado o APK NEXA.
+## Adaptador OpenAI-compatible criado nesta branch
+
+Foram adicionadas duas rotas protegidas:
+
+- POST /api/v1/chat/completions — converte requisições OpenAI Chat Completions para o endpoint interno da NEXA e devolve resposta compatível, inclusive no modo stream (a resposta é entregue em um único bloco após a NEXA concluir).
+- GET /api/v1/models — lista o modelo nexa para clientes compatíveis.
+
+Antes de publicar esta branch, configure no Cloudflare Pages um Secret chamado NEXA_MOBILE_TOKEN com um token aleatório forte. O cliente envia esse valor como Authorization: Bearer. Também deve enviar X-NEXA-USER-ID com um identificador estável por instalação. Não reutilize o mesmo identificador entre pessoas, pois ele seleciona a memória da NEXA.
+
+Exemplo de configuração OpenCode para testar no Buddy (substitua o token e o identificador; não coloque valores reais em arquivos versionados):
+
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "model": "nexa/nexa",
+      "providers": {
+        "nexa": {
+          "name": "NEXA",
+          "package": "@opencode-ai/ai/providers/openai-compatible",
+          "settings": {
+            "baseURL": "https://nexa-2.pages.dev/api/v1",
+            "apiKey": "{env:NEXA_MOBILE_TOKEN}"
+          },
+          "headers": {
+            "X-NEXA-USER-ID": "android-installation-id",
+            "X-NEXA-MODE": "medium"
+          },
+          "models": {
+            "nexa": {
+              "name": "NEXA",
+              "capabilities": {
+                "tools": false,
+                "input": ["text"],
+                "output": ["text"]
+              },
+              "limit": {
+                "context": 12000,
+                "output": 3000
+              }
+            }
+          }
+        }
+      }
+    }
+
+O modelo está marcado intencionalmente com tools=false: este primeiro adaptador conecta a inteligência conversacional e a memória da NEXA, mas ainda não encaminha chamadas de ferramentas do agente para o MCP local do Buddy. O controle do Android permanece desativado até implementarmos e testarmos essa ponte local; não se deve anunciar automação do telefone nesta etapa.
+
+A documentação atual do OpenCode confirma o formato de provedor OpenAI-compatible, baseURL, apiKey e mapa explícito de modelos: https://opencode.ai/docs/providers/.
+
+A compilação do APK não faz parte desta primeira alteração. Primeiro será testado o adaptador e a autenticação; depois será implementada a ponte local de ferramentas e gerado o APK NEXA.
 
 ## Repositórios de referência
 
