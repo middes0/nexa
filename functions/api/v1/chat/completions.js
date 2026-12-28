@@ -15,6 +15,49 @@ function readBearer(request) {
   return match ? match[1].trim() : "";
 }
 
+function completionStream(content) {
+  const encoder = new TextEncoder();
+  const id = "chatcmpl-nexa-" + Date.now();
+  const created = Math.floor(Date.now() / 1000);
+
+  const stream = new ReadableStream({
+    start(controller) {
+      const send = data => controller.enqueue(encoder.encode("data: " + JSON.stringify(data) + "\n\n"));
+      send({
+        id,
+        object: "chat.completion.chunk",
+        created,
+        model: "nexa",
+        choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }]
+      });
+      send({
+        id,
+        object: "chat.completion.chunk",
+        created,
+        model: "nexa",
+        choices: [{ index: 0, delta: { content }, finish_reason: null }]
+      });
+      send({
+        id,
+        object: "chat.completion.chunk",
+        created,
+        model: "nexa",
+        choices: [{ index: 0, delta: {}, finish_reason: "stop" }]
+      });
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      controller.close();
+    }
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive"
+    }
+  });
+}
+
 function parseNexaStream(raw) {
   let content = "";
   let model = "nexa";
@@ -76,10 +119,6 @@ export async function onRequestPost(context) {
     return json({ error: "JSON inválido." }, 400);
   }
 
-  if (body?.stream === true) {
-    return json({ error: "Este adaptador aceita stream=false nesta versão." }, 400);
-  }
-
   const userId = (request.headers.get("X-NEXA-USER-ID") || "").trim().slice(0, 100);
   if (!userId) {
     return json({ error: "Envie um identificador estável em X-NEXA-USER-ID." }, 400);
@@ -127,6 +166,10 @@ export async function onRequestPost(context) {
     const parsed = parseNexaStream(raw);
     if (!parsed.content) {
       return json({ error: "A NEXA não retornou texto para esta solicitação." }, 502);
+    }
+
+    if (body?.stream === true) {
+      return completionStream(parsed.content);
     }
 
     return json({
