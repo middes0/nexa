@@ -1,4 +1,5 @@
 import { onRequestPost as nexaChat } from "../chat.js";
+import { authenticateDeviceRequest } from "./_shared/auth.js";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -95,7 +96,7 @@ export async function onRequestOptions() {
       ...HEADERS,
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-NEXA-USER-ID, X-NEXA-MODE"
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-NEXA-MODE"
     }
   });
 }
@@ -103,14 +104,8 @@ export async function onRequestOptions() {
 export async function onRequestPost(context) {
   const { request, env } = context;
 
-  if (!env.NEXA_MOBILE_TOKEN) {
-    return json({ error: "NEXA_MOBILE_TOKEN não configurado no Cloudflare." }, 503);
-  }
-
-  const suppliedToken = readBearer(request);
-  if (!suppliedToken || suppliedToken !== env.NEXA_MOBILE_TOKEN) {
-    return json({ error: "Não autorizado." }, 401);
-  }
+  const session = await authenticateDeviceRequest(request, env);
+  if (!session) return json({ error: "Sessão inválida ou expirada. Faça o pareamento novamente." }, 401);
 
   let body;
   try {
@@ -119,10 +114,7 @@ export async function onRequestPost(context) {
     return json({ error: "JSON inválido." }, 400);
   }
 
-  const userId = (request.headers.get("X-NEXA-USER-ID") || "").trim().slice(0, 100);
-  if (!userId) {
-    return json({ error: "Envie um identificador estável em X-NEXA-USER-ID." }, 400);
-  }
+  const userId = session.userId;
 
   const messages = Array.isArray(body?.messages)
     ? body.messages.slice(-12).map(message => ({
