@@ -1,14 +1,17 @@
-function readBearer(request) {
-  const value = request.headers.get("Authorization") || "";
-  const match = value.match(/^Bearer\s+(.+)$/i);
-  return match ? match[1].trim() : "";
-}
+import { authenticateDeviceRequest } from "./_shared/auth.js";
+
+const HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+  "Pragma": "no-cache"
+};
 
 export async function onRequestGet({ request, env }) {
-  if (!env.NEXA_MOBILE_TOKEN || readBearer(request) !== env.NEXA_MOBILE_TOKEN) {
-    return new Response(JSON.stringify({ error: "Não autorizado." }), {
+  const session = await authenticateDeviceRequest(request, env);
+  if (!session) {
+    return new Response(JSON.stringify({ error: "Sessão inválida ou expirada." }), {
       status: 401,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      headers: HEADERS
     });
   }
 
@@ -18,9 +21,7 @@ export async function onRequestGet({ request, env }) {
       id: "nexa",
       object: "model",
       created: 0,
-      owned_by: "middes0"
+      owned_by: "nexa"
     }]
-  }), {
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-  });
+  }), { headers: HEADERS });
 }
