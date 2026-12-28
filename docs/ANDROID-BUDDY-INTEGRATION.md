@@ -82,7 +82,13 @@ Foram adicionadas duas rotas protegidas:
 - POST /api/v1/chat/completions — converte requisições OpenAI Chat Completions para o endpoint interno da NEXA e devolve resposta compatível, inclusive no modo stream (a resposta é entregue em um único bloco após a NEXA concluir).
 - GET /api/v1/models — lista o modelo nexa para clientes compatíveis.
 
-Antes de publicar esta branch, configure no Cloudflare Pages um Secret chamado NEXA_MOBILE_TOKEN com um token aleatório forte. O cliente envia esse valor como Authorization: Bearer. Também deve enviar X-NEXA-USER-ID com um identificador estável por instalação. Não reutilize o mesmo identificador entre pessoas, pois ele seleciona a memória da NEXA.
+A autenticação móvel usa pareamento e tokens assinados, não uma chave compartilhada embutida no APK. Configure no Cloudflare Pages estas variáveis como Secrets:
+
+- `NEXA_MOBILE_PAIRING_CODE`: código aleatório de pelo menos 24 caracteres, entregue manualmente ao dono do aparelho para parear.
+- `NEXA_MOBILE_AUTH_SECRET`: segredo aleatório de pelo menos 32 caracteres usado para assinar sessões. Nunca o coloque no APK.
+- `NEXA_MOBILE_USER_ID`: identificador estável da conta NEXA cuja memória será usada pelo aplicativo.
+
+O app envia o código apenas uma vez a `POST /api/v1/session`; o servidor devolve um JWT assinado com validade de 30 dias. O app guarda o token no Android Keystore e o usa como Bearer nas rotas `/api/v1/models` e `/api/v1/chat/completions`. O identificador do usuário é definido no servidor, nunca aceito de um cabeçalho enviado pelo cliente. Rotacionar `NEXA_MOBILE_AUTH_SECRET` invalida todas as sessões existentes; trocar o código impede novos pareamentos. Este marco não implementa revogação individual por dispositivo.
 
 Exemplo de configuração OpenCode para testar no Buddy (substitua o token e o identificador; não coloque valores reais em arquivos versionados):
 
@@ -98,7 +104,6 @@ Exemplo de configuração OpenCode para testar no Buddy (substitua o token e o i
             "apiKey": "{env:NEXA_MOBILE_TOKEN}"
           },
           "headers": {
-            "X-NEXA-USER-ID": "android-installation-id",
             "X-NEXA-MODE": "medium"
           },
           "models": {
@@ -130,3 +135,11 @@ A compilação do APK não faz parte desta primeira alteração. Primeiro será 
 - NEXA: https://github.com/middes0/nexa
 - Buddy: https://github.com/ghorbelhamdi/buddy-android
 - Guia técnico do Buddy: https://github.com/ghorbelhamdi/buddy-android/blob/main/docs/GUIDE.md
+
+## Pareamento Android seguro (implementado na branch)
+
+- `POST /api/v1/session` troca o código de pareamento por um JWT assinado.
+- `POST /api/v1/chat/completions` e `GET /api/v1/models` validam assinatura, emissor, público, usuário e expiração do JWT.
+- O servidor escolhe `userId` a partir de `NEXA_MOBILE_USER_ID`; cabeçalhos de usuário enviados pelo aparelho são ignorados.
+- Tokens duram 30 dias. Girar `NEXA_MOBILE_AUTH_SECRET` invalida todos os tokens emitidos.
+- O app Android ainda precisa de uma tela de pareamento e armazenamento do token no Android Keystore. Não existe cliente Android conectado nesta etapa.
