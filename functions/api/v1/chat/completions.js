@@ -1,5 +1,5 @@
-import { onRequestPost as nexaChat, createBuddyToolCompletion } from "../chat.js";
-import { authenticateDeviceRequest } from "./_shared/auth.js";
+import { onRequestPost as nexaChat, createBuddyToolCompletion } from "../../chat.js";
+import { authenticateDeviceRequest } from "../_shared/auth.js";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
