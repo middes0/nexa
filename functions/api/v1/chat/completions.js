@@ -1,4 +1,4 @@
-import { onRequestPost as nexaChat } from "../chat.js";
+import { onRequestPost as nexaChat, createBuddyToolCompletion } from "../chat.js";
 import { authenticateDeviceRequest } from "./_shared/auth.js";
 
 const HEADERS = {
@@ -16,40 +16,59 @@ function readBearer(request) {
   return match ? match[1].trim() : "";
 }
 
-function completionStream(content) {
+function completionStream(message, modelName = "nexa") {
   const encoder = new TextEncoder();
   const id = "chatcmpl-nexa-" + Date.now();
   const created = Math.floor(Date.now() / 1000);
-
   const stream = new ReadableStream({
     start(controller) {
       const send = data => controller.enqueue(encoder.encode("data: " + JSON.stringify(data) + "\n\n"));
       send({
-        id,
-        object: "chat.completion.chunk",
-        created,
-        model: "nexa",
+        id, object: "chat.completion.chunk", created, model: modelName,
         choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }]
       });
-      send({
-        id,
-        object: "chat.completion.chunk",
-        created,
-        model: "nexa",
-        choices: [{ index: 0, delta: { content }, finish_reason: null }]
-      });
-      send({
-        id,
-        object: "chat.completion.chunk",
-        created,
-        model: "nexa",
-        choices: [{ index: 0, delta: {}, finish_reason: "stop" }]
-      });
+      const calls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+      if (calls.length) {
+        for (let index = 0; index < calls.length; index++) {
+          const call = calls[index];
+          send({
+            id, object: "chat.completion.chunk", created, model: modelName,
+            choices: [{
+              index: 0,
+              delta: {
+                tool_calls: [{
+                  index,
+                  id: String(call.id || ""),
+                  type: "function",
+                  function: {
+                    name: String(call.function?.name || ""),
+                    arguments: typeof call.function?.arguments === "string"
+                      ? call.function.arguments : JSON.stringify(call.function?.arguments || {})
+                  }
+                }]
+              },
+              finish_reason: null
+            }]
+          });
+        }
+        send({
+          id, object: "chat.completion.chunk", created, model: modelName,
+          choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }]
+        });
+      } else {
+        send({
+          id, object: "chat.completion.chunk", created, model: modelName,
+          choices: [{ index: 0, delta: { content: String(message?.content || "") }, finish_reason: null }]
+        });
+        send({
+          id, object: "chat.completion.chunk", created, model: modelName,
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }]
+        });
+      }
       controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       controller.close();
     }
   });
-
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
@@ -116,21 +135,38 @@ export async function onRequestPost(context) {
 
   const userId = session.userId;
 
-  // Never silently discard Buddy's phone tools. The Android tool bridge is a separate,
-  // permission-gated integration and is not implemented by this text-only adapter yet.
   const incoming = Array.isArray(body?.messages) ? body.messages : [];
-  if ((Array.isArray(body?.tools) && body.tools.length > 0) ||
-      incoming.some(message => message?.role === "tool" || Array.isArray(message?.tool_calls))) {
-    return json({
-      error: "A ponte de ferramentas do Android ainda não está disponível no adaptador NEXA. Use outro provedor para conversas que precisam controlar o telefone."
-    }, 501);
+  const phoneTools = (Array.isArray(body?.tools) ? body.tools : []).filter(tool => {
+    const fn = tool?.type === "function" ? tool.function : null;
+    return fn && typeof fn.name === "string" &&
+      /^mcp__phone__[a-zA-Z0-9_]{1,48}$/.test(fn.name) &&
+      fn.parameters && fn.parameters.type === "object";
+  }).slice(0, 80);
+
+  if (body?.tools !== undefined && !Array.isArray(body.tools)) {
+    return json({ error: "A lista de ferramentas enviada pelo Buddy é inválida." }, 400);
+  }
+  if (Array.isArray(body?.tools) && body.tools.length > 0 && phoneTools.length === 0) {
+    return json({ error: "Nenhuma ferramenta MCP do telefone foi reconhecida." }, 400);
   }
 
   const messages = Array.isArray(body?.messages)
-    ? body.messages.slice(-12).map(message => ({
-        role: message?.role === "assistant" ? "assistant" : "user",
-        content: typeof message?.content === "string" ? message.content.trim().slice(0, 4000) : ""
-      })).filter(message => message.content)
+    ? body.messages.slice(-16).map(message => {
+        const role = ["assistant", "tool"].includes(message?.role) ? message.role : "user";
+        const item = {
+          role,
+          content: typeof message?.content === "string" ? message.content.trim().slice(0, 12000)
+            : role === "assistant" && message?.content === null ? null : ""
+        };
+        if (role === "assistant" && Array.isArray(message?.tool_calls)) {
+          item.tool_calls = message.tool_calls.slice(0, 8);
+        }
+        if (role === "tool") {
+          item.tool_call_id = typeof message?.tool_call_id === "string" ? message.tool_call_id.slice(0, 128) : "";
+          item.name = typeof message?.name === "string" ? message.name.slice(0, 80) : "";
+        }
+        return item;
+      }).filter(message => message.content || message.tool_calls || (message.role === "tool" && message.tool_call_id))
     : [];
 
   if (!messages.length) {
@@ -143,6 +179,28 @@ export async function onRequestPost(context) {
     : "medium";
 
   try {
+    const hasToolHistory = messages.some(message =>
+      message.role === "tool" || (message.role === "assistant" && Array.isArray(message.tool_calls))
+    );
+    if (phoneTools.length > 0 || hasToolHistory) {
+      const result = await createBuddyToolCompletion(env, userId, messages, phoneTools, mode);
+      if (body?.stream === true) {
+        return completionStream(result.message, result.model);
+      }
+      return json({
+        id: "chatcmpl-nexa",
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: result.model,
+        choices: [{
+          index: 0,
+          message: result.message,
+          finish_reason: Array.isArray(result.message?.tool_calls) ? "tool_calls" : "stop"
+        }],
+        metadata: { sources: result.sources || [] }
+      });
+    }
+
     const internalRequest = new Request("https://nexa-internal/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
