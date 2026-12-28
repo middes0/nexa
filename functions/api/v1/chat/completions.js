@@ -1,0 +1,152 @@
+import { onRequestPost as nexaChat } from "../chat.js";
+
+const HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store"
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: HEADERS });
+}
+
+function readBearer(request) {
+  const value = request.headers.get("Authorization") || "";
+  const match = value.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : "";
+}
+
+function parseNexaStream(raw) {
+  let content = "";
+  let model = "nexa";
+  const sources = [];
+
+  for (const event of raw.split(/\r?\n\r?\n/)) {
+    const line = event.split(/\r?\n/).find(item => item.startsWith("data:"));
+    if (!line) continue;
+
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+
+    let data;
+    try {
+      data = JSON.parse(payload);
+    } catch {
+      continue;
+    }
+
+    if (data.type === "text" && typeof data.text === "string") {
+      content += data.text;
+    } else if (data.type === "done") {
+      if (typeof data.model === "string") model = data.model;
+      if (Array.isArray(data.sources)) sources.push(...data.sources);
+    }
+  }
+
+  return { content, model, sources };
+}
+
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      ...HEADERS,
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-NEXA-USER-ID, X-NEXA-MODE"
+    }
+  });
+}
+
+export async function onRequestPost(context) {
+  const { request, env } = context;
+
+  if (!env.NEXA_MOBILE_TOKEN) {
+    return json({ error: "NEXA_MOBILE_TOKEN não configurado no Cloudflare." }, 503);
+  }
+
+  const suppliedToken = readBearer(request);
+  if (!suppliedToken || suppliedToken !== env.NEXA_MOBILE_TOKEN) {
+    return json({ error: "Não autorizado." }, 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "JSON inválido." }, 400);
+  }
+
+  if (body?.stream === true) {
+    return json({ error: "Este adaptador aceita stream=false nesta versão." }, 400);
+  }
+
+  const userId = (request.headers.get("X-NEXA-USER-ID") || "").trim().slice(0, 100);
+  if (!userId) {
+    return json({ error: "Envie um identificador estável em X-NEXA-USER-ID." }, 400);
+  }
+
+  const messages = Array.isArray(body?.messages)
+    ? body.messages.slice(-12).map(message => ({
+        role: message?.role === "assistant" ? "assistant" : "user",
+        content: typeof message?.content === "string" ? message.content.trim().slice(0, 4000) : ""
+      })).filter(message => message.content)
+    : [];
+
+  if (!messages.length) {
+    return json({ error: "A conversa precisa conter ao menos uma mensagem de texto." }, 400);
+  }
+
+  const modeHeader = request.headers.get("X-NEXA-MODE") || "medium";
+  const mode = ["none", "low", "medium", "high", "maximum"].includes(modeHeader)
+    ? modeHeader
+    : "medium";
+
+  try {
+    const internalRequest = new Request("https://nexa-internal/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, mode, messages })
+    });
+
+    const internalResponse = await nexaChat({
+      ...context,
+      request: internalRequest
+    });
+
+    const raw = await internalResponse.text();
+
+    if (!internalResponse.ok) {
+      let detail = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        detail = parsed.error || raw;
+      } catch {}
+      return json({ error: String(detail).slice(0, 1000) }, internalResponse.status);
+    }
+
+    const parsed = parseNexaStream(raw);
+    if (!parsed.content) {
+      return json({ error: "A NEXA não retornou texto para esta solicitação." }, 502);
+    }
+
+    return json({
+      id: "chatcmpl-nexa",
+      object: "chat.completion",
+      created: Math.floor(Date.now() / 1000),
+      model: "nexa",
+      choices: [{
+        index: 0,
+        message: { role: "assistant", content: parsed.content },
+        finish_reason: "stop"
+      }],
+      metadata: {
+        internal_model: parsed.model,
+        sources: parsed.sources
+      }
+    });
+  } catch (error) {
+    return json({
+      error: error?.message || "Falha ao consultar o cérebro da NEXA."
+    }, 502);
+  }
+}
