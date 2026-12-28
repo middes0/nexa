@@ -116,6 +116,16 @@ export async function onRequestPost(context) {
 
   const userId = session.userId;
 
+  // Never silently discard Buddy's phone tools. The Android tool bridge is a separate,
+  // permission-gated integration and is not implemented by this text-only adapter yet.
+  const incoming = Array.isArray(body?.messages) ? body.messages : [];
+  if ((Array.isArray(body?.tools) && body.tools.length > 0) ||
+      incoming.some(message => message?.role === "tool" || Array.isArray(message?.tool_calls))) {
+    return json({
+      error: "A ponte de ferramentas do Android ainda não está disponível no adaptador NEXA. Use outro provedor para conversas que precisam controlar o telefone."
+    }, 501);
+  }
+
   const messages = Array.isArray(body?.messages)
     ? body.messages.slice(-12).map(message => ({
         role: message?.role === "assistant" ? "assistant" : "user",
