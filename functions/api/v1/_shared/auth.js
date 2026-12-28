@@ -5,11 +5,11 @@ const TOKEN_AUDIENCE = "nexa-android";
 function base64urlEncode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
 function base64urlDecode(value) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
   const binary = atob(padded);
   return Uint8Array.from(binary, character => character.charCodeAt(0));
@@ -34,9 +34,7 @@ function constantTimeEqual(left, right) {
   const b = utf8(String(right || ""));
   let difference = a.length ^ b.length;
   const length = Math.max(a.length, b.length);
-  for (let i = 0; i < length; i++) {
-    difference |= (a[i] || 0) ^ (b[i] || 0);
-  }
+  for (let i = 0; i < length; i++) difference |= (a[i] || 0) ^ (b[i] || 0);
   return difference === 0;
 }
 
@@ -44,9 +42,7 @@ export async function issueDeviceToken(env) {
   if (!env.NEXA_MOBILE_AUTH_SECRET || env.NEXA_MOBILE_AUTH_SECRET.length < 32) {
     throw new Error("NEXA_MOBILE_AUTH_SECRET precisa ter pelo menos 32 caracteres.");
   }
-  if (!env.NEXA_MOBILE_USER_ID) {
-    throw new Error("NEXA_MOBILE_USER_ID não está configurado.");
-  }
+  if (!env.NEXA_MOBILE_USER_ID) throw new Error("NEXA_MOBILE_USER_ID não está configurado.");
 
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "HS256", typ: "JWT" };
@@ -61,15 +57,20 @@ export async function issueDeviceToken(env) {
   const unsigned = base64urlEncode(utf8(JSON.stringify(header))) + "." +
     base64urlEncode(utf8(JSON.stringify(payload)));
   const signature = await crypto.subtle.sign("HMAC", await signingKey(env.NEXA_MOBILE_AUTH_SECRET), utf8(unsigned));
-  return { access_token: unsigned + "." + base64urlEncode(new Uint8Array(signature)), token_type: "Bearer", expires_in: TOKEN_TTL_SECONDS };
+  return {
+    access_token: unsigned + "." + base64urlEncode(new Uint8Array(signature)),
+    token_type: "Bearer",
+    expires_in: TOKEN_TTL_SECONDS
+  };
 }
 
 export async function authenticateDeviceRequest(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+([A-Za-z0-9._-]+)$/i);
-  if (!match || !env.NEXA_MOBILE_AUTH_SECRET || env.NEXA_MOBILE_AUTH_SECRET.length < 32) return null;
+  const token = authorization.slice(0, 7).toLowerCase() === "bearer " ? authorization.slice(7).trim() : "";
+  if (!token || !/^[A-Za-z0-9._-]+$/.test(token) ||
+      !env.NEXA_MOBILE_AUTH_SECRET || env.NEXA_MOBILE_AUTH_SECRET.length < 32) return null;
 
-  const parts = match[1].split(".");
+  const parts = token.split(".");
   if (parts.length !== 3) return null;
 
   try {
@@ -77,10 +78,13 @@ export async function authenticateDeviceRequest(request, env) {
     const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(parts[1])));
     if (header.alg !== "HS256" || header.typ !== "JWT") return null;
     if (payload.iss !== TOKEN_ISSUER || payload.aud !== TOKEN_AUDIENCE) return null;
-    if (typeof payload.sub !== "string" || !payload.sub || payload.sub !== String(env.NEXA_MOBILE_USER_ID || "")) return null;
+    if (typeof payload.sub !== "string" || !payload.sub ||
+        payload.sub !== String(env.NEXA_MOBILE_USER_ID || "")) return null;
+
     const now = Math.floor(Date.now() / 1000);
     if (!Number.isInteger(payload.exp) || payload.exp <= now) return null;
-    if (!Number.isInteger(payload.iat) || payload.iat > now + 60 || payload.exp - payload.iat > TOKEN_TTL_SECONDS) return null;
+    if (!Number.isInteger(payload.iat) || payload.iat > now + 60 ||
+        payload.exp - payload.iat > TOKEN_TTL_SECONDS) return null;
     if (typeof payload.jti !== "string" || payload.jti.length < 16) return null;
 
     const valid = await crypto.subtle.verify(
