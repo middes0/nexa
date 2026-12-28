@@ -79,7 +79,7 @@ O Buddy documenta Android 11+ e dispositivos ARM64 para a versão distribuída. 
 
 Foram adicionadas duas rotas protegidas:
 
-- POST /api/v1/chat/completions — converte requisições OpenAI Chat Completions para o endpoint interno da NEXA e devolve resposta compatível, inclusive no modo stream (a resposta é entregue em um único bloco após a NEXA concluir).
+- POST /api/v1/chat/completions — mantém o fluxo normal de conversa/memória da NEXA quando não há ferramentas do telefone; quando o Buddy envia ferramentas MCP `mcp__phone__*`, encaminha as definições ao agente Groq da NEXA e devolve chamadas de ferramenta em formato OpenAI Chat Completions, inclusive no modo stream.
 - GET /api/v1/models — lista o modelo nexa para clientes compatíveis.
 
 A autenticação móvel usa pareamento e tokens assinados, não uma chave compartilhada embutida no APK. Configure no Cloudflare Pages estas variáveis como Secrets:
@@ -110,7 +110,7 @@ Exemplo de configuração OpenCode para testar no Buddy (substitua o token e o i
             "nexa": {
               "name": "NEXA",
               "capabilities": {
-                "tools": false,
+                "tools": true,
                 "input": ["text"],
                 "output": ["text"]
               },
@@ -124,7 +124,7 @@ Exemplo de configuração OpenCode para testar no Buddy (substitua o token e o i
       }
     }
 
-O modelo está marcado intencionalmente com tools=false: este primeiro adaptador conecta a inteligência conversacional e a memória da NEXA, mas ainda não encaminha chamadas de ferramentas do agente para o MCP local do Buddy. O controle do Android permanece desativado até implementarmos e testarmos essa ponte local; não se deve anunciar automação do telefone nesta etapa.
+A configuração de ferramentas agora pode ficar habilitada: o adaptador encaminha somente ferramentas MCP do telefone com nomes `mcp__phone__*`. A NEXA executa `calculate` e `search_web` no servidor; chamadas de telefone são devolvidas ao agente Buddy, que as executa pelo MCP local. Assim, as verificações de tela, permissões, cartões de aprovação, bloqueios e recusas continuam sob controle do Buddy. O encaminhamento está implementado no backend, mas ainda precisa ser validado com o APK e um aparelho real antes de considerar a integração pronta.
 
 A documentação atual do OpenCode confirma o formato de provedor OpenAI-compatible, baseURL, apiKey e mapa explícito de modelos: https://opencode.ai/docs/providers/.
 
@@ -142,4 +142,4 @@ A compilação do APK não faz parte desta primeira alteração. Primeiro será 
 - `POST /api/v1/chat/completions` e `GET /api/v1/models` validam assinatura, emissor, público, usuário e expiração do JWT.
 - O servidor escolhe `userId` a partir de `NEXA_MOBILE_USER_ID`; cabeçalhos de usuário enviados pelo aparelho são ignorados.
 - Tokens duram 30 dias. Girar `NEXA_MOBILE_AUTH_SECRET` invalida todos os tokens emitidos.
-- O app Android ainda precisa de uma tela de pareamento e armazenamento do token no Android Keystore. Não existe cliente Android conectado nesta etapa.
+- O fork Android `middes0/buddy-android`, branch `feature/nexa-rebrand`, já inclui o preset NEXA e o pareamento no editor de provedores. O código de pareamento é trocado por JWT e apenas a sessão é salva em `Secrets`/Android Keystore. A ponte de ferramentas foi implementada no adaptador backend nesta branch; falta validar ponta a ponta no APK e no aparelho.
